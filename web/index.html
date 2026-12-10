@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Layover Risk: will you make your connection?</title>
+  <meta name="description" content="Estimate the chance of missing a flight connection from millions of real US flights, live airport weather, and the time you need to change planes.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&family=Barlow+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%23FFC20E'/%3E%3Cpath d='M6 22h20M16 8v14M10 14l6-6 6 6' stroke='%231A2330' stroke-width='3' fill='none'/%3E%3C/svg%3E">
+</head>
+<body>
+  <header class="masthead">
+    <h1>Layover Risk</h1>
+    <p class="lede">How likely you are to miss a connection: measured from millions of real US flights, adjusted for the forecast weather and for how long <em>you</em> take to change planes.</p>
+  </header>
+
+  <main class="layout">
+    <section class="itinerary" aria-labelledby="it-h">
+      <h2 id="it-h">Your itinerary</h2>
+      <p class="hint">Enter each flight in order. Type the airline code and flight number, and the airports and usual times fill in from the latest schedule when we have them. Use local times as printed on your booking.</p>
+      <form id="trip" novalidate>
+        <ol id="legs" class="legs"></ol>
+        <div class="leg-actions">
+          <button type="button" id="add-leg" class="quiet">Add another flight</button>
+          <button type="button" id="example" class="quiet">Load an example</button>
+        </div>
+
+        <fieldset class="traveller">
+          <legend>About you</legend>
+          <label class="check"><input type="checkbox" name="precheck"> TSA PreCheck</label>
+          <label class="check"><input type="checkbox" name="globalEntry"> Global Entry</label>
+          <label class="check"><input type="checkbox" name="visitor"> Not a US citizen or resident</label>
+          <label class="check"><input type="checkbox" name="kids"> Travelling with young children</label>
+          <label class="check"><input type="checkbox" name="mobility"> Wheelchair or mobility assistance</label>
+        </fieldset>
+
+        <button type="submit" class="primary" id="go">Score my connections</button>
+        <p id="form-error" class="error" role="alert" hidden></p>
+      </form>
+    </section>
+
+    <section class="results" id="results" aria-live="polite">
+      <div class="empty" id="empty">
+        <p>Your risk estimate appears here.</p>
+        <p class="hint">Each connection gets a probability of missing it, what's driving that number, the time you need to change planes, and what happens if you miss it.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="colophon">
+    <p id="data-status">Loading flight data…</p>
+    <p><a href="https://github.com/alvinyu20/layover-risk/blob/main/docs/METHODOLOGY.md">How the score works and how accurate it is</a></p>
+    <p><a href="https://github.com/alvinyu20/layover-risk">Source code and data pipeline</a></p>
+    <p class="fine">An estimate, not a guarantee. Airlines may hold or rebook flights; always check your airline's app on the day.</p>
+  </footer>
+
+  <template id="leg-tpl">
+    <li class="leg">
+      <div class="leg-head">
+        <span class="leg-no"></span>
+        <button type="button" class="remove quiet" aria-label="Remove this flight">Remove</button>
+      </div>
+      <div class="grid">
+        <label class="f-airline">Airline<input name="carrier" maxlength="3" autocomplete="off" placeholder="UA" required></label>
+        <label class="f-number">Flight<input name="number" inputmode="numeric" maxlength="5" autocomplete="off" placeholder="1234"></label>
+        <label class="f-date">Date<input name="date" type="date" required></label>
+        <label class="f-from">From<input name="origin" maxlength="3" autocomplete="off" placeholder="SEA" required></label>
+        <label class="f-to">To<input name="dest" maxlength="3" autocomplete="off" placeholder="ORD" required></label>
+        <label class="f-dep">Departs<input name="dep" type="time" required></label>
+        <label class="f-arr">Arrives<input name="arr" type="time" required></label>
+      </div>
+      <p class="lookup" aria-live="polite"></p>
+      <details class="conn-opts">
+        <summary>Your connection after this flight</summary>
+        <div class="opts">
+          <label>Your seat on this flight
+            <select name="seat"><option value="">Not sure</option><option value="front">Front</option><option value="middle">Middle</option><option value="back">Back</option></select></label>
+          <label>Connecting gate
+            <select name="gates"><option value="unknown">Not known yet</option><option value="same">Same concourse</option><option value="concourse">Different concourse</option><option value="terminal">Different terminal, no security</option><option value="landside">Different terminal, re-clear security</option></select></label>
+          <label>Checked bags
+            <select name="bags"><option value="none">Carry-on only</option><option value="through">Checked to final destination</option></select></label>
+          <label>Booking
+            <select name="tickets"><option value="one">One booking (airline protects you)</option><option value="separate">Separate tickets</option></select></label>
+        </div>
+      </details>
+    </li>
+  </template>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

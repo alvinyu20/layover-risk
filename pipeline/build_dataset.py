@@ -7,7 +7,7 @@ For every month M (with 3 months of history before it) we:
   2. attach features known *before* the travel month: trailing 3-month on-time statistics
      for the specific flight numbers, route, airports and carrier; calendar/time features;
      and hourly airport weather (randomly masked so the model also learns the no-forecast case);
-  3. draw a passenger "required connection time" T ~ U(5, 150) min and label the connection
+  3. draw a passenger "required connection time" T ~ U(5, 240) min and label the connection
      as failed if the inbound was cancelled/diverted-without-arrival, or if
         (inbound arrival delay) - (outbound departure delay) > layover - T.
      The model therefore learns P(X > L - T | features), a full survival curve in T, so the
@@ -32,7 +32,7 @@ from common import holiday_distance, month_aggregates, pool, prepare_month
 
 RNG = np.random.default_rng(20261210)
 L_MIN, L_MAX = 25, 330
-T_MIN, T_MAX = 5, 150
+T_MIN, T_MAX = 5, 240
 WX_COLS = ["cat", "ts", "snow", "fz", "gust"]
 
 
@@ -181,11 +181,9 @@ def build_month(cur, hist_aggs, wxi, frac, k):
     f = pd.concat([f,
                    attach_wx(I, wxi, "dest", "arr_utc", "h"),
                    attach_wx(I, wxi, "origin", "dep_utc", "o")], axis=1)
-    f["wx_known"] = 1
     mask = RNG.random(len(f)) < 0.5
     f.loc[mask, [c for c in f.columns if c[:2] in ("h_", "o_")]] = np.nan
-    f.loc[mask, "wx_known"] = 0
-    f["wx_known"] = f["wx_known"].astype("int8")
+    f["wx_known"] = f["h_cat"].notna().astype("int8")
 
     # outcome
     X = (I["arr_eff"] - O["dep_delay"]).astype("float32")

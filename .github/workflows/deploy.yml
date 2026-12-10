@@ -1,0 +1,47 @@
+name: Deploy site
+
+# Publishes web/ to GitHub Pages. Runs on every push to main and hourly, so the live airport
+# weather (METAR/TAF) and FAA airport status bundled with the site stay fresh. Deploying via a
+# Pages artifact keeps the hourly refresh out of the git history.
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    if: ${{ hashFiles('web/model/A.json') != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Fetch live weather and airport status
+        continue-on-error: true
+        run: python pipeline/fetch_live.py web
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: web
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
