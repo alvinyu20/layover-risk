@@ -1,0 +1,7 @@
+raw/
+wx/
+out/
+models/
+__pycache__/
+*.pyc
+.venv/
