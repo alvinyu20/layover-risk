@@ -1,8 +1,10 @@
 name: Fetch training data
 
-# Downloads BTS on-time performance data and historical airport weather, reduces them to
-# slim parquet files, and attaches them to the `training-data` release so the model can
-# be (re)trained anywhere without hammering the source sites again.
+# Turns BTS on-time zips into slim parquet and downloads matching historical airport weather,
+# then attaches everything to the `training-data` release.
+#
+# BTS refuses connections from cloud servers, so the raw BTS zips are first uploaded to the
+# `bts-zips` release from a local machine with scripts/download_bts.sh (or .ps1).
 
 on:
   workflow_dispatch:
@@ -31,33 +33,18 @@ jobs:
           python-version: "3.12"
       - run: pip install -r pipeline/requirements.txt
 
-      - name: Probe live data endpoints (CORS + reachability report)
-        continue-on-error: true
-        run: |
-          for u in \
-            "https://aviationweather.gov/api/data/metar?ids=KORD&format=json" \
-            "https://aviationweather.gov/api/data/taf?ids=KORD&format=json" \
-            "https://aviationweather.gov/data/cache/tafs.cache.xml.gz" \
-            "https://aviationweather.gov/data/cache/metars.cache.csv.gz" \
-            "https://nasstatus.faa.gov/api/airport-status-information" \
-            "https://awt.cbp.gov/" ; do
-            echo "=== $u"
-            curl -s -o /dev/null -D - -H "Origin: https://alvinyu20.github.io" --max-time 30 "$u" \
-              | grep -i -E "^(HTTP|access-control|content-type|content-length)" || echo "unreachable"
-          done
-
-      - name: Restore existing release assets
+      - name: Get BTS zips uploaded from a local machine
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          mkdir -p raw wx
-          gh release download training-data -D raw -p 'bts_*.parquet' || true
-          ls raw | head -50
+          mkdir -p zips raw wx
+          gh release download bts-zips -D zips -p '*.zip'
+          ls -la zips | head -50
 
-      - name: Download BTS on-time data
-        run: python pipeline/fetch_bts.py "${{ inputs.start }}" "${{ inputs.end }}" --out raw --skip-existing
+      - name: Convert to slim parquet
+        run: python pipeline/fetch_bts.py "${{ inputs.start }}" "${{ inputs.end }}" --out raw --zips zips
 
-      - name: Download historical weather
+      - name: Download historical weather (Iowa Environmental Mesonet)
         if: inputs.weather == 'true'
         run: |
           python pipeline/fetch_weather_hist.py raw "${{ inputs.start }}-01" "$(date -d "${{ inputs.end }}-01 +1 month" +%Y-%m-%d)" --out wx

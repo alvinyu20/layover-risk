@@ -119,6 +119,7 @@ def main():
     ap.add_argument("end")
     ap.add_argument("--out", default="raw")
     ap.add_argument("--skip-existing", action="store_true")
+    ap.add_argument("--zips", help="convert already-downloaded BTS zip files from this folder instead of downloading")
     args = ap.parse_args()
     os.makedirs(args.out, exist_ok=True)
     failed = []
@@ -129,18 +130,26 @@ def main():
             continue
         ok = False
         for tmpl, kind in ((MKT, "marketing"), (REP, "reporting")):
-            url = BASE + tmpl.format(y=y, m=m)
-            print(f"{y}-{m:02d}: fetching {kind} file", flush=True)
-            if download(url, "/tmp/bts.zip"):
-                with zipfile.ZipFile("/tmp/bts.zip") as z:
-                    name = [n for n in z.namelist() if n.lower().endswith(".csv")][0]
-                    df = slim(z.read(name))
-                df["src"] = kind
-                df.to_parquet(target, index=False, compression="zstd")
-                print(f"  rows={len(df):,} cols={len(df.columns)} -> {target} "
-                      f"({os.path.getsize(target)/1e6:.1f} MB)", flush=True)
-                ok = True
-                break
+            name = tmpl.format(y=y, m=m)
+            if args.zips:
+                src = os.path.join(args.zips, name)
+                if not os.path.exists(src):
+                    continue
+                print(f"{y}-{m:02d}: converting {kind} file", flush=True)
+            else:
+                src = "/tmp/bts.zip"
+                print(f"{y}-{m:02d}: fetching {kind} file", flush=True)
+                if not download(BASE + name, src):
+                    continue
+            with zipfile.ZipFile(src) as z:
+                name = [n for n in z.namelist() if n.lower().endswith(".csv")][0]
+                df = slim(z.read(name))
+            df["src"] = kind
+            df.to_parquet(target, index=False, compression="zstd")
+            print(f"  rows={len(df):,} cols={len(df.columns)} -> {target} "
+                  f"({os.path.getsize(target)/1e6:.1f} MB)", flush=True)
+            ok = True
+            break
         if not ok:
             failed.append(f"{y}-{m:02d}")
     if failed:

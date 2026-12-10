@@ -38,6 +38,19 @@ out-of-sample accuracy results.
 | `.github/workflows/fetch-data.yml` | Manual: fetch training data into the `training-data` release |
 | `.github/workflows/deploy.yml` | Deploys the site on push and refreshes weather hourly |
 
+## Getting the training data
+
+BTS refuses connections from cloud servers, so the monthly BTS files are downloaded once from a
+normal computer and attached to this repo's `bts-zips` release:
+
+```bash
+bash scripts/download_bts.sh 2023-07 2026-09        # macOS / Linux
+# or on Windows:  powershell -ExecutionPolicy Bypass -File scripts\download_bts.ps1
+```
+
+Then run **Fetch training data** from the Actions tab. It converts the files and downloads the
+matching historical airport weather into the `training-data` release.
+
 ## Rebuilding the model
 
 ```bash
