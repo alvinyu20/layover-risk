@@ -181,16 +181,27 @@ def main():
     # "typical connection" reference values (medians over recent simulated connections)
     pf = sorted(glob.glob(os.path.join(args.data, "pairs_*.parquet")))[-6:]
     pairs = pd.concat([pd.read_parquet(f) for f in pf]) if pf else pd.DataFrame()
-    ref_cols = ["in_rt_a15", "in_rt_a60", "in_rt_amean", "org_dep_d15", "org_dep_dmean", "hub_arr_a15", "hub_arr_a60",
+    ref_cols = ["mkt_a15", "in_rt_a15", "in_rt_a60", "in_rt_amean", "org_dep_d15", "org_dep_dmean", "hub_arr_a15", "hub_arr_a60",
                 "hub_arr_amean", "hub_dep_d15", "hub_dep_dmean", "mkt_hub_d15", "mkt_hub_dearly"]
     reference = {c: R4(pairs[c].median()) for c in ref_cols if c in pairs}
+    # the busiest connecting airports, weighted by simulated connections: the "typical airport" comparison
+    top = pairs["hub"].astype(str).value_counts().head(15)
+    ref_hubs = [[h, round(float(n / top.sum()), 4)] for h, n in top.items()]
+    # each airline's own main connecting airports (where its passengers actually connect)
+    ref_hubs_by_mkt = {}
+    for mk, g in pairs.groupby(pairs["mkt"].astype(str)):
+        t = g["hub"].astype(str).value_counts()
+        t = t[t >= 0.03 * len(g)].head(8)
+        if len(t) >= 2:
+            ref_hubs_by_mkt[mk] = [[h, round(float(n / t.sum()), 4)] for h, n in t.items()]
     shutil.copy(os.path.join(os.path.dirname(__file__), "intl_data.json"), os.path.join(args.web, "data", "intl.json"))
     rep = json.load(open(os.path.join(args.models, "report.json"))) if os.path.exists(os.path.join(args.models, "report.json")) else {}
     months = sorted(re.search(r"(\d{4}_\d{2})", f).group(1) for f in glob.glob(os.path.join(args.raw, "bts_*.parquet")))
     # example itinerary for the "Load an example" button: a real Seattle-Chicago-Boston connection
     example = None
     try:
-        t = typ[(typ["mkt"] == "UA") & (typ["origin"] == "SEA") & (typ["dest"] == "ORD")].sort_values("days", ascending=False)
+        t = typ[(typ["mkt"] == "UA") & (typ["origin"] == "SEA") & (typ["dest"] == "ORD")
+                & (typ["crs_arr"] >= 1000) & (typ["crs_arr"] <= 1800) & (typ["crs_dep"] < typ["crs_arr"])].sort_values("days", ascending=False)
         for r1 in t.itertuples():
             a = (r1.crs_arr // 100) * 60 + r1.crs_arr % 100
             o = typ[(typ["mkt"] == "UA") & (typ["origin"] == "ORD") & (typ["dest"] == "BOS")].copy()
@@ -204,7 +215,7 @@ def main():
                 break
     except Exception as e:  # noqa
         print("example skipped:", e)
-    meta = {"example": example, "block_from_dist": [float(coef[0]), float(coef[1])], "moments": moments, "reference": reference, "data_months": [months[0], months[-1]],
+    meta = {"example": example, "ref_hubs": ref_hubs, "ref_hubs_by_mkt": ref_hubs_by_mkt, "block_from_dist": [float(coef[0]), float(coef[1])], "moments": moments, "reference": reference, "data_months": [months[0], months[-1]],
             "stats_months": sorted(set(re.search(r"(\d{4}_\d{2})", f).group(1)
                                        for f in glob.glob(os.path.join(args.data, "agg_fl_*.parquet")))),
             "generated": pd.Timestamp.now('UTC').isoformat(), "report": {k: v for k, v in rep.items() if k.startswith(("model_", "baseline_"))}}

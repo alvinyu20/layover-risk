@@ -42,7 +42,7 @@ jobs:
       - uses: actions/setup-python@v5
         if: steps.check.outputs.ready == 'true'
         with:
-          python-version: "3.12"
+          python-version: "3.13"
       - name: Fetch live weather and airport status
         if: steps.check.outputs.ready == 'true'
         continue-on-error: true

@@ -7,7 +7,7 @@ For every month M (with 3 months of history before it) we:
   2. attach features known *before* the travel month: trailing 3-month on-time statistics
      for the specific flight numbers, route, airports and carrier; calendar/time features;
      and hourly airport weather (randomly masked so the model also learns the no-forecast case);
-  3. draw a passenger "required connection time" T ~ U(5, 240) min and label the connection
+  3. draw a passenger "required connection time" T ~ U(5, min(240, L + 60)) min and label the connection
      as failed if the inbound was cancelled/diverted-without-arrival, or if
         (inbound arrival delay) - (outbound departure delay) > layover - T.
      The model therefore learns P(X > L - T | features), a full survival curve in T, so the
@@ -189,7 +189,9 @@ def build_month(cur, hist_aggs, wxi, frac, k):
     X = (I["arr_eff"] - O["dep_delay"]).astype("float32")
     f["X"] = X
     f["in_fail"] = I["fail"].to_numpy()
-    T = RNG.uniform(T_MIN, T_MAX, len(f)).astype("float32")
+    # required transfer time: uniform from T_MIN up to 60 min beyond the layover (cases needing even more
+    # time are near-certain misses and only dilute training; the browser clamps to this range)
+    T = (T_MIN + RNG.random(len(f)) * (np.minimum(T_MAX, L.to_numpy() + 60) - T_MIN)).astype("float32")
     f["T"] = T
     f["y"] = ((f["in_fail"] == 1) | (X > (L - T))).astype("int8")
     f = f[O_ok & (f["in_fail"].eq(1) | X.notna()).to_numpy()]
@@ -237,8 +239,10 @@ def main():
             pairs, canc = build_month(cur, aggs[-3:], wxi, args.frac, args.k)
             pairs.to_parquet(os.path.join(args.out, f"pairs_{ym}.parquet"), index=False)
             canc.to_parquet(os.path.join(args.out, f"canc_{ym}.parquet"), index=False)
-            print(f"{ym}: flights={len(cur):,} pairs={len(pairs):,} miss_rate(T~U)={pairs['y'].mean():.3f} "
-                  f"canc_rows={len(canc):,}", flush=True)
+            import resource, time
+            rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024
+            print(f"{ym}: flights={len(cur):,} pairs={len(pairs):,} miss_rate={pairs['y'].mean():.3f} "
+                  f"canc_rows={len(canc):,} peak_mem={rss:,.0f}MB t={time.strftime('%H:%M:%S')}", flush=True)
         aggs.append(month_aggregates(cur))
         # persist the latest aggregates for the web export
         if i >= len(files) - 3:

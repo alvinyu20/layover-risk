@@ -46,17 +46,28 @@ def mono(feats):
 
 
 def load(pattern, months_filter=None, max_rows=None, seed=0):
-    files = sorted(glob.glob(pattern))
-    frames = []
-    for f in files:
+    """Read monthly parquet files, sampling each month on the way in so memory stays bounded."""
+    files = []
+    for f in sorted(glob.glob(pattern)):
         ym = re.search(r"(\d{4})_(\d{2})", f).group(0).replace("_", "-")
-        if months_filter and not months_filter(ym):
-            continue
-        frames.append(pd.read_parquet(f).assign(ym=ym))
-    df = pd.concat(frames, ignore_index=True)
-    if max_rows and len(df) > max_rows:
-        df = df.sample(max_rows, random_state=seed).reset_index(drop=True)
-    return df
+        if not months_filter or months_filter(ym):
+            files.append((ym, f))
+    per = int(max_rows / len(files)) + 1 if max_rows else None
+    frames = []
+    for i, (ym, f) in enumerate(files):
+        d = pd.read_parquet(f)
+        if per and len(d) > per:
+            d = d.sample(per, random_state=seed * 1000 + i)
+        for c in d.columns:
+            if d[c].dtype == "float64":
+                d[c] = d[c].astype("float32")
+        frames.append(d.assign(ym=ym))
+    return pd.concat(frames, ignore_index=True)
+
+
+def realistic(df):
+    """Connections people actually book and transfer times people actually need."""
+    return ((df["T"] >= 15) & (df["T"] <= 90) & (df["L"] >= 30) & (df["L"] <= 240)).to_numpy()
 
 
 def valid_mask(df):
@@ -136,11 +147,26 @@ PARAMS = dict(objective="binary", learning_rate=0.05, num_leaves=63, min_data_in
               seed=7)
 
 
+# Onward-cancellation model: early stopping on two calm months quit after ~19 trees and squashed the
+# risky tail (predicted 6.5% where 11.9% happened); a fixed 150 rounds of simpler trees is calibrated.
+C_PARAMS = dict(learning_rate=0.05, num_leaves=31, min_data_in_leaf=2000)
+C_ROUNDS = 150
+
+HALF_LIFE = 6.0  # months; recent months weigh more (rolling backtest: calibration error 0.0101 -> 0.0063)
+
+
+def recency_weights(df, last_ym=None):
+    last = last_ym or max(df["ym"])
+    ly, lm = int(last[:4]), int(last[5:7])
+    age = df["ym"].map(lambda m: (ly - int(m[:4])) * 12 + lm - int(m[5:7])).to_numpy()
+    return np.power(0.5, age / HALF_LIFE)
+
+
 def fit(train, valid, feats, cats, rounds=1500):
     params = dict(PARAMS, monotone_constraints=mono(feats), monotone_constraints_method="advanced")
-    dtr = lgb.Dataset(train[feats], train["y"], categorical_feature=[c for c in cats if c in feats],
-                      free_raw_data=False)
-    dva = lgb.Dataset(valid[feats], valid["y"], reference=dtr)
+    dtr = lgb.Dataset(train[feats], train["y"], weight=recency_weights(train),
+                      categorical_feature=[c for c in cats if c in feats], free_raw_data=False)
+    dva = lgb.Dataset(valid[feats], valid["y"], weight=recency_weights(valid), reference=dtr)
     b = lgb.train(params, dtr, rounds, valid_sets=[dva],
                   callbacks=[lgb.early_stopping(60, verbose=False), lgb.log_evaluation(100)])
     return b
@@ -173,14 +199,22 @@ def main():
     ap.add_argument("data")
     ap.add_argument("models")
     ap.add_argument("--split", default="2025-09")
-    ap.add_argument("--train-rows", type=int, default=4_000_000)
+    ap.add_argument("--train-rows", type=int, default=5_000_000)
     ap.add_argument("--test-rows", type=int, default=1_500_000)
-    ap.add_argument("--final", action="store_true", help="also fit production models on all data")
+    ap.add_argument("--final", action="store_true", help="also fit production models on the latest window")
+    ap.add_argument("--window", type=int, default=12,
+                    help="months of training data (rolling backtest: the latest 12 beat all 30 available)")
     args = ap.parse_args()
     os.makedirs(args.models, exist_ok=True)
     report = {"split": args.split}
 
-    tr = load(os.path.join(args.data, "pairs_*.parquet"), lambda m: m <= args.split, args.train_rows, 1)
+    months = sorted({re.search(r"(\d{4})_(\d{2})", f).group(0).replace("_", "-")
+                     for f in glob.glob(os.path.join(args.data, "pairs_*.parquet"))})
+    tr_months = [m for m in months if m <= args.split][-args.window:]
+    all_months = months[-args.window:]
+    report["train_months"] = [tr_months[0], tr_months[-1]]
+    report["final_months"] = [all_months[0], all_months[-1]]
+    tr = load(os.path.join(args.data, "pairs_*.parquet"), lambda m: m in tr_months, args.train_rows, 1)
     te = load(os.path.join(args.data, "pairs_*.parquet"), lambda m: m > args.split, args.test_rows, 2)
     va_mask = valid_mask(tr)
     tr, vocab = set_cats(tr, CATS)
@@ -193,9 +227,12 @@ def main():
         b = fit(tr[~va_mask], tr[va_mask], feats, CATS)
         p = b.predict(te[feats], num_iteration=b.best_iteration)
         results[name] = p
+        real = realistic(te)
         report[f"model_{name}"] = {
             "best_iteration": int(b.best_iteration), "features": feats,
             "test": metrics(te["y"].to_numpy(), p),
+            "test_realistic": metrics(te["y"].to_numpy()[real], p[real]),
+            "reliability_realistic": reliability(te["y"].to_numpy()[real], p[real]),
             "reliability": reliability(te["y"].to_numpy(), p),
             "importance_gain": dict(sorted(zip(feats, map(float, b.feature_importance("gain"))),
                                            key=lambda x: -x[1])),
@@ -206,14 +243,31 @@ def main():
                 tm = mask_legs(te[feats].copy(), **kw)
                 report[f"model_A_{tag}"] = {"test": metrics(te["y"].to_numpy(), b.predict(tm, num_iteration=b.best_iteration))}
                 print(f"A[{tag}]", json.dumps(report[f"model_A_{tag}"]["test"]), flush=True)
-        print(name, json.dumps(report[f"model_{name}"]["test"]), flush=True)
+        print(name, "all:", json.dumps(report[f"model_{name}"]["test"]), flush=True)
+        print(name, "realistic:", json.dumps(report[f"model_{name}"]["test_realistic"]), flush=True)
 
+    real = realistic(te)
     for name, p in baselines(tr, te).items():
         report[f"baseline_{name}"] = {"test": metrics(te["y"].to_numpy(), p),
+                                      "test_realistic": metrics(te["y"].to_numpy()[real], p[real]),
                                       "reliability": reliability(te["y"].to_numpy(), p)}
-        print(name, json.dumps(report[f"baseline_{name}"]["test"]), flush=True)
+        print(name, "realistic:", json.dumps(report[f"baseline_{name}"]["test_realistic"]), flush=True)
 
     pA = results["A"]
+    # At equal slack (layover minus needed time), how well does the model separate safe from risky?
+    rr = realistic(te)
+    sl = (te["L"] - te["T"]).to_numpy()
+    disc = []
+    for lo, hi in ((0, 15), (15, 30), (30, 45), (45, 60), (60, 90)):
+        m = rr & (sl >= lo) & (sl < hi)
+        if m.sum() < 2000:
+            continue
+        q = pd.qcut(pA[m], 5, labels=False, duplicates="drop")
+        yy = te["y"].to_numpy()[m]
+        disc.append({"slack": f"{lo}-{hi}", "n": int(m.sum()), "auc": float(roc_auc_score(yy, pA[m])),
+                     "quintile_obs": [float(yy[q == k].mean()) for k in range(5)],
+                     "quintile_pred": [float(pA[m][q == k].mean()) for k in range(5)]})
+    report["within_slack_A"] = disc
     report["slices_A"] = {
         "hub_top25": sliced(te, pA, "hub", 25),
         "month": sliced(te, pA, "month"),
@@ -233,32 +287,38 @@ def main():
         }
 
     # onward cancellation model
-    ctr = load(os.path.join(args.data, "canc_*.parquet"), lambda m: m <= args.split, 3_000_000, 3)
+    ctr = load(os.path.join(args.data, "canc_*.parquet"), lambda m: m in tr_months, 3_000_000, 3)
     cte = load(os.path.join(args.data, "canc_*.parquet"), lambda m: m > args.split, 1_000_000, 4)
     ctr, cvocab = set_cats(ctr, CANC_CATS)
     cte, _ = set_cats(cte, CANC_CATS, cvocab)
-    cva = valid_mask(ctr)
-    bc = fit(ctr[~cva], ctr[cva], FEATS_C, CANC_CATS)
-    pc = bc.predict(cte[FEATS_C], num_iteration=bc.best_iteration)
+    paramsC = dict(PARAMS, **C_PARAMS, monotone_constraints=mono(FEATS_C), monotone_constraints_method="advanced")
+    bc = lgb.train(paramsC, lgb.Dataset(ctr[FEATS_C], ctr["y"], weight=recency_weights(ctr), categorical_feature=CANC_CATS), C_ROUNDS)
+    bc.best_iteration = C_ROUNDS
+    pc = bc.predict(cte[FEATS_C])
     report["model_C"] = {"best_iteration": int(bc.best_iteration), "test": metrics(cte["y"].to_numpy(), pc),
                          "reliability": reliability(cte["y"].to_numpy(), pc,
                                                     [0, .005, .01, .02, .03, .05, .1, .2, .5, 1.0001])}
     print("C", json.dumps(report["model_C"]["test"]), flush=True)
 
     if args.final:
-        all_ = load(os.path.join(args.data, "pairs_*.parquet"), None, int(args.train_rows * 1.3), 5)
+        import gc
+        del tr, te, ctr, cte
+        gc.collect()
+        all_ = load(os.path.join(args.data, "pairs_*.parquet"), lambda m: m in all_months, args.train_rows, 5)
         all_, vocab = set_cats(all_, CATS)
         all_ = mask_legs(all_)
         for name, feats in (("A", FEATS_A), ("B", FEATS_B)):
             n_it = int(report[f"model_{name}"]["best_iteration"] * 1.1)
             params = dict(PARAMS, monotone_constraints=mono(feats), monotone_constraints_method="advanced")
-            b = lgb.train(params, lgb.Dataset(all_[feats], all_["y"], categorical_feature=[c for c in CATS if c in feats]), n_it)
+            b = lgb.train(params, lgb.Dataset(all_[feats], all_["y"], weight=recency_weights(all_),
+                                              categorical_feature=[c for c in CATS if c in feats]), n_it)
             b.save_model(os.path.join(args.models, f"model_{name}.txt"))
-        call = load(os.path.join(args.data, "canc_*.parquet"), None, 4_000_000, 6)
+        del all_
+        gc.collect()
+        call = load(os.path.join(args.data, "canc_*.parquet"), lambda m: m in all_months, 3_000_000, 6)
         call, cvocab = set_cats(call, CANC_CATS)
-        params = dict(PARAMS, monotone_constraints=mono(FEATS_C), monotone_constraints_method="advanced")
-        b = lgb.train(params, lgb.Dataset(call[FEATS_C], call["y"], categorical_feature=CANC_CATS),
-                      int(report["model_C"]["best_iteration"] * 1.1))
+        b = lgb.train(paramsC, lgb.Dataset(call[FEATS_C], call["y"], weight=recency_weights(call), categorical_feature=CANC_CATS),
+                      C_ROUNDS)
         b.save_model(os.path.join(args.models, "model_C.txt"))
         json.dump({"pairs": vocab, "canc": cvocab}, open(os.path.join(args.models, "vocab.json"), "w"))
 

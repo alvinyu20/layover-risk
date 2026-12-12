@@ -38,7 +38,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version: "3.13"
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
@@ -93,7 +93,7 @@ jobs:
 
       - name: Build simulated connections
         working-directory: pipeline
-        run: python build_dataset.py ../raw ../wx/wx_hourly.parquet ../out --frac 0.5 --k 2
+        run: python -u build_dataset.py ../raw ../wx/wx_hourly.parquet ../out --frac 0.5 --k 2
 
       - name: Train and backtest
         working-directory: pipeline

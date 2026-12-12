@@ -145,3 +145,12 @@ button { font: inherit; cursor: pointer; }
   .sign { animation: drop 380ms cubic-bezier(.2,.8,.2,1) both; }
   @keyframes drop { from { transform: translateY(-8px); opacity: 0; } to { transform: none; opacity: 1; } }
 }
+
+@media (max-width: 480px) {
+  .sign { grid-template-columns: 1fr; padding: var(--s4); }
+  .sign .what { padding-bottom: 0; margin-top: var(--s2); }
+  .sign .meta { flex-direction: column; gap: var(--s1); }
+  .traveller { grid-template-columns: 1fr; margin-left: 0; }
+  .leg-actions, #trip > .primary, #trip > .error { margin-left: 0; }
+  .masthead { padding-top: var(--s6); }
+}

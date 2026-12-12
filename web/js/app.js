@@ -20,6 +20,9 @@ function localToUTC(dateStr, hhmm, tz) {
   for (let i = 0; i < 2; i++) guess = Date.UTC(y, m - 1, d, hh, mm) - tzOffsetMin(tz, guess) * 60000;
   return new Date(guess);
 }
+function localDate(d, tz) {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
+}
 const hhmmToStr = (v) => (v == null ? "" : `${String(Math.floor(v / 100) % 24).padStart(2, "0")}:${String(v % 100).padStart(2, "0")}`);
 const pct = (p) => (p < 0.01 ? "<1" : p < 0.1 ? (p * 100).toFixed(1) : Math.round(p * 100).toString());
 const band = (p) => (p < 0.05 ? "Low risk" : p < 0.12 ? "Moderate risk" : p < 0.25 ? "High risk" : "Very high risk");
@@ -58,7 +61,8 @@ async function lookupLeg(li) {
   if (!c || !n) return;
   const legs = await engine.lookup(c, n);
   if (!legs.length) {
-    out.textContent = `${c}${n} isn't in the US schedule data (normal for international flights). Enter the airports and times from your booking.`;
+    out.textContent = c === "NK" ? "Spirit Airlines stopped flying in May 2026."
+      : `${c}${n} isn't in the US schedule data (normal for international flights). Enter the airports and times from your booking.`;
     return;
   }
   const prev = li.previousElementSibling;
@@ -69,6 +73,10 @@ async function lookupLeg(li) {
     li.dataset.block = g.block ?? "";
     const nx = li.nextElementSibling;
     if (nx && !$("[name=origin]", nx).value) $("[name=origin]", nx).value = g.dest;
+    if (nx && g.arr < g.dep && $("[name=date]", nx).value === $("[name=date]", li).value) {
+      const d = new Date($("[name=date]", li).value + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + 1);
+      $("[name=date]", nx).value = d.toISOString().slice(0, 10);
+    }
     const diff = $("[name=dep]", li).value !== hhmmToStr(g.dep) || $("[name=arr]", li).value !== hhmmToStr(g.arr);
     out.textContent = diff
       ? `The ${monthName()} schedule shows ${g.origin}–${g.dest} ${hhmmToStr(g.dep)}–${hhmmToStr(g.arr)}. We kept the times you entered.`
@@ -131,7 +139,12 @@ async function run(e) {
       const I = R[i], O = R[i + 1];
       if (I.dest !== O.origin) throw new Error(`Flight ${i + 2} leaves from ${O.origin}, but flight ${i + 1} lands at ${I.dest}. Connections between different airports aren't supported.`);
       const L = (O.depUTC - I.arrUTC) / 60000;
-      if (L <= 0) throw new Error(`Flight ${i + 2} departs before flight ${i + 1} lands. Check the dates.`);
+      if (L <= 0) {
+        const arrDate = localDate(I.arrUTC, engine.apt(I.dest).tz);
+        throw new Error(arrDate !== I.date
+          ? `Flight ${i + 1} lands at ${I.dest} on ${arrDate} (local time), so flight ${i + 2}'s date should probably be ${arrDate}.`
+          : `Flight ${i + 2} departs before flight ${i + 1} lands. Check the dates and times.`);
+      }
       if (L > 24 * 60) throw new Error(`The stop at ${I.dest} is over 24 hours, which isn't a connection. Score the trips separately.`);
       const r = await engine.score({
         inbound: { carrier: I.carrier, number: I.number, origin: I.origin, dest: I.dest, depUTC: I.depUTC, arrUTC: I.arrUTC, block: I.block },
@@ -159,7 +172,11 @@ function render(results) {
     const all = results.reduce((a, x) => a * (1 - x.r.pMiss), 1);
     root.insertAdjacentHTML("beforeend", `<p class="overall">Chance you make every connection: <strong>${pct(all)}%</strong>. Each one is scored below.</p>`);
   }
-  for (const { I, O, r } of results) root.appendChild(renderConn(I, O, r));
+  for (const { I, O, r } of results) {
+    const el = renderConn(I, O, r);
+    root.appendChild(el);
+    el._draw(); // charts measure their container, so draw once attached
+  }
   root.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
 }
 
@@ -174,7 +191,7 @@ function renderConn(I, O, r) {
     <div class="sign" role="group" aria-label="Risk of missing ${esc(O.carrier + O.number)} at ${esc(hub)}">
       <div class="apt">${esc(hub)} <span>${esc(A.city || A.name || "")}</span></div>
       <div class="pct">${pct(r.pMiss)}<small>%</small></div>
-      <div class="what"><b>${band(r.pMiss)}</b>chance of missing ${esc(O.carrier)}${esc(O.number)} to ${esc(O.dest)}</div>
+      <div class="what"><b>${band(r.pMiss)}</b>chance of missing ${O.number ? `${esc(O.carrier)}${esc(O.number)}` : `your ${esc(O.carrier)} flight`} to ${esc(O.dest)}</div>
       <div class="meta">
         <span>${Math.floor(L / 60) ? Math.floor(L / 60) + " h " : ""}${L % 60} min layover</span>
         <span>You need about ${Math.round(r.tMedian)} min to change planes</span>
@@ -191,8 +208,7 @@ function renderConn(I, O, r) {
     <div class="block curve"><h3>Risk at other layover lengths</h3><div class="chart"></div></div>
     <div class="block two"><div class="wx"><h3>Weather at ${esc(hub)}</h3></div><div class="about"><h3>About this estimate</h3></div></div>`;
 
-  drawRibbon($(".ribbon .chart", el), r);
-  drawCurve($(".curve .chart", el), r);
+  el._draw = () => { drawRibbon($(".ribbon .chart", el), r); drawCurve($(".curve .chart", el), r); };
 
   const ul = $(".drivers", el);
   if (!r.factors.length) ul.innerHTML = `<li><span></span><span>Close to a typical connection on every factor we measure.</span></li>`;
@@ -239,21 +255,27 @@ function renderConn(I, O, r) {
 
 function svg(w, h, body) { return `<svg viewBox="0 0 ${w} ${h}" role="img">${body}</svg>`; }
 
+const chartW = (host) => Math.round(Math.max(300, Math.min(680, host.clientWidth || 640)));
+
 function drawRibbon(host, r) {
-  const W = 640, H = 220, m = { l: 40, r: 12, t: 14, b: 34 };
+  const W = chartW(host), H = W < 460 ? 230 : 220, m = { l: 40, r: 12, t: 14, b: 34 };
   const pts = r.needCurve;
   const xMax = pts[pts.length - 1][0];
-  const yMax = Math.min(1, Math.max(0.1, ...pts.map((p) => p[1])) * 1.08);
+  const top = Math.max(0.1, ...pts.map((p) => p[1]));
+  const step = top > 0.5 ? 0.25 : top > 0.2 ? 0.1 : 0.05;
+  const yMax = Math.min(1, Math.ceil(top / step) * step);
   const x = (v) => m.l + (v / xMax) * (W - m.l - m.r);
   const y = (v) => H - m.b - (v / yMax) * (H - m.t - m.b);
   const q = r.Tq, lo = q[1], hi = q[q.length - 2], med = r.tMedian;
   let area = `M${x(pts[0][0])},${y(0)} ` + pts.map((p) => `L${x(p[0]).toFixed(1)},${y(p[1]).toFixed(1)}`).join(" ") + ` L${x(xMax)},${y(0)} Z`;
   let line = pts.map((p, i) => `${i ? "L" : "M"}${x(p[0]).toFixed(1)},${y(p[1]).toFixed(1)}`).join(" ");
   const ticksX = [];
-  for (let v = 0; v <= xMax; v += xMax > 150 ? 30 : 15) ticksX.push(`<text x="${x(v)}" y="${H - m.b + 16}" text-anchor="middle">${v}</text>`);
-  const ticksY = [0, yMax / 2, yMax].map((v) => `<text x="${m.l - 6}" y="${y(v) + 4}" text-anchor="end">${Math.round(v * 100)}%</text><line x1="${m.l}" x2="${W - m.r}" y1="${y(v)}" y2="${y(v)}" stroke="#C9D0D7" stroke-width="1"/>`);
+  const xs = xMax > 150 || W < 460 ? 30 : 15;
+  for (let v = 0; v <= xMax; v += xs) ticksX.push(`<text x="${x(v)}" y="${H - m.b + 16}" text-anchor="middle">${v}</text>`);
+  const yt = []; for (let v = 0; v <= yMax + 1e-9; v += step) yt.push(v);
+  const ticksY = yt.map((v) => `<text x="${m.l - 6}" y="${y(v) + 4}" text-anchor="end">${Math.round(v * 100)}%</text><line x1="${m.l}" x2="${W - m.r}" y1="${y(v)}" y2="${y(v)}" stroke="#C9D0D7" stroke-width="1"/>`);
   host.innerHTML = svg(W, H, `
-    <g class="axis">${ticksY.join("")}${ticksX.join("")}<text x="${(m.l + W - m.r) / 2}" y="${H - 2}" text-anchor="middle">minutes you need from gate arrival to the closing door</text></g>
+    <g class="axis">${ticksY.join("")}${ticksX.join("")}<text x="${(m.l + W - m.r) / 2}" y="${H - 2}" text-anchor="middle">${W < 460 ? "minutes you need, gate to closing door" : "minutes you need from gate arrival to the closing door"}</text></g>
     <rect x="${x(lo)}" y="${m.t}" width="${Math.max(2, x(hi) - x(lo))}" height="${H - m.t - m.b}" fill="#1F5FA8" opacity="0.14"/>
     <path d="${area}" fill="#B4236C" opacity="0.22"/>
     <path d="${line}" fill="none" stroke="#B4236C" stroke-width="2.5"/>
@@ -263,21 +285,30 @@ function drawRibbon(host, r) {
 }
 
 function drawCurve(host, r) {
-  const W = 640, H = 170, m = { l: 40, r: 12, t: 12, b: 32 };
+  const W = chartW(host), H = 170, m = { l: 40, r: 12, t: 12, b: 32 };
   const pts = r.layoverCurve;
-  const yMax = Math.min(1, Math.max(0.06, ...pts.map((p) => p[1])) * 1.1);
+  const top = Math.max(0.05, ...pts.map((p) => p[1]));
+  const step = top > 0.5 ? 0.25 : top > 0.2 ? 0.1 : top > 0.1 ? 0.05 : 0.02;
+  const yMax = Math.min(1, Math.ceil(top / step) * step);
   const x = (v) => m.l + ((v - 30) / 270) * (W - m.l - m.r);
   const y = (v) => H - m.b - (v / yMax) * (H - m.t - m.b);
   const line = pts.map((p, i) => `${i ? "L" : "M"}${x(p[0]).toFixed(1)},${y(p[1]).toFixed(1)}`).join(" ");
   const cur = Math.max(30, Math.min(300, r.L));
-  const ticks = [30, 60, 90, 120, 180, 240, 300].map((v) => `<text x="${x(v)}" y="${H - m.b + 16}" text-anchor="middle">${v < 60 ? v + "m" : v / 60 + "h"}</text>`).join("");
-  const ty = [0, yMax].map((v) => `<text x="${m.l - 6}" y="${y(v) + 4}" text-anchor="end">${Math.round(v * 100)}%</text><line x1="${m.l}" x2="${W - m.r}" y1="${y(v)}" y2="${y(v)}" stroke="#C9D0D7"/>`).join("");
+  const ticks = (W < 460 ? [30, 60, 120, 180, 240, 300] : [30, 60, 90, 120, 180, 240, 300]).map((v) => `<text x="${x(v)}" y="${H - m.b + 16}" text-anchor="middle">${v < 60 ? v + "m" : v / 60 + "h"}</text>`).join("");
+  const yv = []; for (let v = 0; v <= yMax + 1e-9; v += step) yv.push(v);
+  const ty = yv.map((v) => `<text x="${m.l - 6}" y="${y(v) + 4}" text-anchor="end">${Math.round(v * 100)}%</text><line x1="${m.l}" x2="${W - m.r}" y1="${y(v)}" y2="${y(v)}" stroke="#C9D0D7"/>`).join("");
   host.innerHTML = svg(W, H, `<g class="axis">${ty}${ticks}<text x="${(m.l + W - m.r) / 2}" y="${H - 2}" text-anchor="middle">layover length</text></g>
     <path d="${line}" fill="none" stroke="#1A2330" stroke-width="2"/>
     <circle cx="${x(cur)}" cy="${y(r.pMiss)}" r="5" fill="#FFC20E" stroke="#1A2330" stroke-width="2"/>`);
 }
 
 // ------------------------------------------------------------------ boot
+let resizeT;
+addEventListener("resize", () => {
+  clearTimeout(resizeT);
+  resizeT = setTimeout(() => $$("#results .conn").forEach((el) => el._draw?.()), 150);
+});
+
 async function boot() {
   addLeg(); addLeg();
   $("#add-leg").addEventListener("click", () => addLeg());

@@ -4,7 +4,11 @@
 import { prepareModel, predict, vectorize } from "./gbm.js";
 import { transferTime, quantiles } from "./transfer.js";
 
-const BTS_CARRIERS = new Set(["AA", "AS", "B6", "DL", "F9", "G4", "HA", "NK", "UA", "WN", "MX", "QX", "SY"]);
+// carrier networks in the BTS data; set from the model vocabulary at load time
+let BTS_CARRIERS = new Set(["AA", "AS", "B6", "DL", "F9", "G4", "UA", "WN"]);
+// Hawaiian merged into the Alaska network in Jan 2026; Spirit stopped flying in May 2026
+export const CARRIER_ALIAS = { HA: "AS" };
+export const DEFUNCT = { NK: "Spirit Airlines stopped flying in May 2026." };
 const L_MIN = 25, L_MAX = 330, T_MIN = 5, T_MAX = 240;
 
 export class Engine {
@@ -20,6 +24,7 @@ export class Engine {
         j("data/carriers.json"), j("data/routes.json"), j("data/meta.json"), j("data/intl.json"),
         opt("data/live/wx.json"), opt("data/live/nas.json")]);
     for (const m of [this.A, this.B, this.C]) prepareModel(m);
+    if (this.A.vocab?.mkt?.length) BTS_CARRIERS = new Set(this.A.vocab.mkt.filter((c) => !(c in DEFUNCT)));
     this.base = base;
     this.shards = {};
     this.schengen = new Set(this.intl.schengen);
@@ -41,6 +46,7 @@ export class Engine {
 
   /** All legs for a flight number in the latest schedule: [{origin,dest,dep,arr,block,dist,days,op}] */
   async lookup(carrier, number) {
+    carrier = CARRIER_ALIAS[carrier] || carrier;
     const s = await this.flightsFor(carrier);
     if (!s) return [];
     const F = s.fields, out = [];
@@ -114,7 +120,8 @@ export class Engine {
    *         transfer:{...options} }
    */
   async score(conn) {
-    const { inbound: I, outbound: O } = conn;
+    const alias = (leg) => (CARRIER_ALIAS[leg.carrier] ? { ...leg, carrier: CARRIER_ALIAS[leg.carrier], aliasOf: leg.carrier } : leg);
+    const I = alias(conn.inbound), O = alias(conn.outbound);
     const hub = I.dest;
     const hubA = this.apt(hub) || {};
     const tzHub = hubA.tz || "UTC";
@@ -207,11 +214,16 @@ export class Engine {
       ? weatherScenarios(wd, null).reduce((a, sc) => a + sc.w * predict(this.C, { ...c, h_cat: sc.feats.h_cat, h_ts: sc.feats.h_ts, h_snow: sc.feats.h_snow, h_fz: sc.feats.h_fz, h_gust: sc.feats.h_gust }), 0)
       : (this.carriers.carriers[O.carrier]?.cx ?? 0.015);
 
-    const factors = await this.explain(f, Tq, mixed, pMiss, { arrL, wh, wo, tt });
+    const srcName = { bts: "US on-time data", aci2025: "ACI Europe 2025, adjusted for the month", cirium2025: "Cirium 2025", est: "regional estimate" };
+    const factors = await this.explain(f, Tq, mixed, pMiss, { arrL, wh, wo, tt, inKnown, origin: I.origin, orgSrc: srcName[orgS.src] || orgS.src });
     const next = this.laterFlights(O.carrier, hub, O.dest, depL.hr);
 
     let confidence = "high";
     const notes = [];
+    for (const leg of [conn.inbound, conn.outbound]) {
+      if (DEFUNCT[leg.carrier]) notes.push(`${DEFUNCT[leg.carrier]} Its history isn't used.`);
+      if (CARRIER_ALIAS[leg.carrier]) notes.push(`${leg.carrier} flights are scored as part of the ${CARRIER_ALIAS[leg.carrier]} network since the merger.`);
+    }
     if (!inKnown) notes.push(`${I.carrier}${I.number || ""} from ${I.origin} isn't in the US on-time data, so its delay risk comes from ${orgS.src === "est" ? "regional estimates" : "published airport punctuality"} and the airline's record.`);
     if (!outKnown) notes.push(`The onward flight to ${O.dest} isn't in the US on-time data; its departure punctuality is modelled from ${hub}'s overall record.`);
     if (!useA) notes.push(`${hub} is outside the US, so the score uses the portable model (validated on US data with airport-level punctuality only).`);
@@ -256,14 +268,41 @@ export class Engine {
       const q = mixed({ ...f, ...patch }, Tq);
       out.push({ label, delta: p - q, detail });
     };
-    cmp("Your inbound flight's track record", {
+    const inPatch = {
       in_fl_n: null, in_fl_a15: null, in_fl_a60: null, in_fl_amean: null, in_fl_cx: null,
       in_rt_a15: ref.in_rt_a15, in_rt_a60: ref.in_rt_a60, in_rt_amean: ref.in_rt_amean, org_dep_d15: ref.org_dep_d15, org_dep_dmean: ref.org_dep_dmean,
-    }, f.in_fl_a15 != null ? `${Math.round(f.in_fl_a15 * 100)}% arrived 15+ min late in the last 3 months` : null);
-    cmp("Connecting airport", {
-      hub: null, hub_arr_a15: ref.hub_arr_a15, hub_arr_a60: ref.hub_arr_a60, hub_arr_amean: ref.hub_arr_amean,
-      hub_dep_d15: ref.hub_dep_d15, hub_dep_dmean: ref.hub_dep_dmean, mkt_hub_d15: ref.mkt_hub_d15, mkt_hub_dearly: ref.mkt_hub_dearly,
-    }, `${Math.round(f.hub_arr_a15 * 100)}% of arrivals 15+ min late recently`);
+    };
+    if (ctx.inKnown) {
+      cmp("Your inbound flight's track record", inPatch,
+        f.in_fl_a15 != null ? `${Math.round(f.in_fl_a15 * 100)}% arrived 15+ min late in the last 3 months`
+          : f.in_rt_a15 != null ? `no recent record for this flight number; the route ran ${Math.round(f.in_rt_a15 * 100)}% late` : null);
+    } else {
+      cmp(`Punctuality leaving ${ctx.origin}`, { ...inPatch, mkt_a15: ref.mkt_a15 ?? f.mkt_a15 },
+        `${Math.round(f.org_dep_d15 * 100)}% of departures 15+ min late (${ctx.orgSrc})`);
+    }
+    // airport effect: versus the busiest US connecting airports (each with its own real statistics)
+    const own = this.meta.ref_hubs_by_mkt?.[f.mkt];
+    const refs = own && own.some(([h]) => h === f.hub) ? own : (this.meta.ref_hubs || []);
+    const refName = refs === own ? `${f.mkt}'s main hubs (${own.map(([h]) => h).join(", ")})` : "the 15 busiest US hubs";
+    if (refs.length && f.hub_arr_a15 != null) {
+      let q = 0, wsum = 0;
+      for (const [h, w] of refs) {
+        const a = this.apt(h);
+        if (!a || a.arr_a15 == null) continue;
+        const mh = this.carriers.mkt_hub[`${f.mkt}|${h}`];
+        q += w * mixed({ ...f, hub: h, hub_arr_a15: a.arr_a15, hub_arr_a60: a.arr_a60, hub_arr_amean: a.arr_amean,
+          hub_dep_d15: a.dep_d15, hub_dep_dmean: a.dep_dmean, mkt_hub_d15: mh?.[0] ?? f.mkt_hub_d15, mkt_hub_dearly: mh?.[1] ?? f.mkt_hub_dearly }, Tq);
+        wsum += w;
+      }
+      if (wsum > 0) {
+        const arr = Math.round(f.hub_arr_a15 * 100), dep = Math.round((f.hub_dep_d15 ?? 0) * 100);
+        const delta = p - q / wsum;
+        const why = delta < 0 && dep >= arr
+          ? `${arr}% of arrivals and ${dep}% of departures run 15+ min late here; late departures offset late arrivals`
+          : `${arr}% of arrivals and ${dep}% of departures run 15+ min late here`;
+        out.push({ label: `Connecting at ${f.hub}`, delta, detail: `${why}; compared with ${refName}` });
+      }
+    }
     cmp("Time of day", { arr_hr: 10, dep_hr_out: 10 + f.L / 60 }, `arriving ${fmtHr(f.arr_hr)}`);
     cmp("Season and holidays", { month: 4, hol: 15 }, null);
     if (ctx.wh || ctx.wo) cmp("Forecast weather", withWx(f, null, null), null);
@@ -307,8 +346,9 @@ function weatherScenarios(wh, wo) {
 }
 
 function clampLT(f, T) {
-  // keep (L, T) inside the training ranges while preserving the slack L - T
-  let L = f.L, t = T;
+  // keep (L, T) inside the training ranges while preserving the slack L - T. Training draws T up to
+  // L + 60; needing even more time than that is a near-certain miss, so it is held at that edge.
+  let L = f.L, t = Math.min(T, f.L + 60);
   if (L > L_MAX) { t -= L - L_MAX; L = L_MAX; }
   if (L < L_MIN) { t += L_MIN - L; L = L_MIN; }
   if (t > T_MAX) { L -= t - T_MAX; t = T_MAX; if (L < L_MIN) L = L_MIN; }
