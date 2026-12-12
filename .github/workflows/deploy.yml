@@ -1,7 +1,7 @@
 name: Deploy site
 
-# Publishes web/ to GitHub Pages. Runs on every push to main and hourly, so the live airport
-# weather (METAR/TAF) and FAA airport status bundled with the site stay fresh. Deploying via a
+# Publishes web/ to GitHub Pages. Runs on every push to main, hourly (so the live airport weather
+# and FAA status bundled with the site stay fresh), and after each model update. Deploying through a
 # Pages artifact keeps the hourly refresh out of the git history.
 
 on:
@@ -10,6 +10,11 @@ on:
   schedule:
     - cron: "17 * * * *"
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      ref:
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -23,21 +28,34 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    if: ${{ hashFiles('web/model/A.json') != '' }}
+    outputs:
+      ready: ${{ steps.check.outputs.ready }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+      - name: Is there a trained model to publish?
+        id: check
+        run: |
+          if [ -f web/model/A.json ]; then echo "ready=true" >> "$GITHUB_OUTPUT"; else
+            echo "ready=false" >> "$GITHUB_OUTPUT"; echo "No trained model yet; skipping deploy."; fi
       - uses: actions/setup-python@v5
+        if: steps.check.outputs.ready == 'true'
         with:
           python-version: "3.12"
       - name: Fetch live weather and airport status
+        if: steps.check.outputs.ready == 'true'
         continue-on-error: true
         run: python pipeline/fetch_live.py web
       - uses: actions/configure-pages@v5
+        if: steps.check.outputs.ready == 'true'
       - uses: actions/upload-pages-artifact@v3
+        if: steps.check.outputs.ready == 'true'
         with:
           path: web
   deploy:
     needs: build
+    if: needs.build.outputs.ready == 'true'
     runs-on: ubuntu-latest
     environment:
       name: github-pages

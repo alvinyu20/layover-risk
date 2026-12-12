@@ -35,21 +35,32 @@ out-of-sample accuracy results.
 | `pipeline/fetch_live.py` | Hourly METAR/TAF + FAA airport status for the site |
 | `pipeline/intl_data.json` | Curated international punctuality and transfer-procedure data |
 | `web/` | The static site (no build step) |
-| `.github/workflows/fetch-data.yml` | Manual: fetch training data into the `training-data` release |
+| `scripts/download_bts.sh` / `.ps1` | Run locally: download BTS months, upload them, start the update |
+| `scripts/install_monthly_*` | Schedule that download monthly (macOS launchd / Windows Task Scheduler) |
+| `.github/workflows/update-model.yml` | Convert, add weather, train, backtest, gate, export, deploy |
 | `.github/workflows/deploy.yml` | Deploys the site on push and refreshes weather hourly |
 
 ## Getting the training data
 
-BTS refuses connections from cloud servers, so the monthly BTS files are downloaded once from a
-normal computer and attached to this repo's `bts-zips` release:
+BTS refuses connections from cloud servers (GitHub Actions included), so the monthly BTS files are
+downloaded on a normal computer and attached to this repo's `bts-zips` release. That script then
+starts the **Update model** workflow, which does everything else: weather history, training, the
+out-of-time backtest, a quality gate, and redeploying the site.
 
 ```bash
-bash scripts/download_bts.sh 2023-07 2026-09        # macOS / Linux
-# or on Windows:  powershell -ExecutionPolicy Bypass -File scripts\download_bts.ps1
+# once: install the GitHub CLI and log in
+gh auth login
+gh repo clone alvinyu20/layover-risk && cd layover-risk
+
+bash scripts/download_bts.sh                 # first run: Jul 2023 to the newest month BTS has
+bash scripts/install_monthly_mac.sh          # optional: repeat automatically every month
 ```
 
-Then run **Fetch training data** from the Actions tab. It converts the files and downloads the
-matching historical airport weather into the `training-data` release.
+Windows: `scripts\download_bts.ps1` and `scripts\install_monthly_windows.ps1` (run with
+`powershell -ExecutionPolicy Bypass -File ...`).
+
+The monthly job runs on the 20th (BTS publishes each month's data roughly two months later). If a
+month is missed the site keeps working on the previous data; the next run catches up.
 
 ## Rebuilding the model
 

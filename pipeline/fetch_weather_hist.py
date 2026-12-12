@@ -92,6 +92,7 @@ def main():
     ap.add_argument("end")
     ap.add_argument("--out", default="wx")
     ap.add_argument("--min-flights", type=int, default=3000)
+    ap.add_argument("--existing", help="previous wx_hourly.parquet; only missing periods are fetched")
     args = ap.parse_args()
     os.makedirs(args.out, exist_ok=True)
     counts = None
@@ -105,13 +106,26 @@ def main():
     ap_db = airportsdata.load("IATA")
     a, b = pd.Timestamp(args.start), pd.Timestamp(args.end)
     frames, missing = [], []
+    have_until = {}
+    if args.existing and os.path.exists(args.existing):
+        old = pd.read_parquet(args.existing)
+        old["station"] = old["station"].astype(str)
+        old = old[old["hour"] >= a]
+        frames.append(old)
+        have_until = old.groupby("station")["hour"].max().to_dict()
+        print(f"existing: {len(old):,} rows for {len(have_until)} stations", flush=True)
     for i, st in enumerate(sorted(stations)):
+        a_st = a
+        if st in have_until:
+            a_st = max(a, (have_until[st] - pd.Timedelta(days=1)).normalize())
+            if a_st >= b - pd.Timedelta(days=1):
+                continue
         info = ap_db.get(st, {})
         ids = [x for x in [info.get("lid"), st, info.get("icao")] if x]
         got = None
         for sid in dict.fromkeys(ids):
-            raw = fetch(sid, a, b)
-            if raw is not None and len(raw) > 1000:
+            raw = fetch(sid, a_st, b)
+            if raw is not None and len(raw) > 20:
                 got = raw
                 break
         if got is None:
@@ -124,6 +138,8 @@ def main():
         print(f"[{i+1}/{len(stations)}] {st}: {len(got):,} obs -> {len(h):,} hours", flush=True)
         time.sleep(1.0)
     out = pd.concat(frames, ignore_index=True)
+    out["station"] = out["station"].astype(str)
+    out = out.drop_duplicates(["station", "hour"], keep="last").sort_values(["station", "hour"])
     out["station"] = out["station"].astype("category")
     out.to_parquet(os.path.join(args.out, "wx_hourly.parquet"), index=False, compression="zstd")
     print("missing:", missing)
