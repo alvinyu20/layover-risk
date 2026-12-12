@@ -81,9 +81,9 @@ $("#boards").innerHTML = boards.map(([title, ic, rows, fmt, bad], i) => {
   const mn = Math.min(...rows.map((r) => r[1]));
   const col = bad === true ? C.miss : bad === false ? C.route : C.ink;
   return `<article class="board" data-open="false"><h3>${icon(ic)}${esc(title)}</h3><ol>${rows.map(([c, v], k) => {
-    // on-time boards: the bar shows lateness for "least" and punctuality for "most"
-    const w = title.includes("least on time") || title.includes("Least on time") ? (1 - v) / Math.max(...rows.map((r) => 1 - r[1]))
-      : title.includes("on time") ? 0.25 + 0.75 * ((v - mn * 0.98) / (mx - mn * 0.98 || 1)) : v / mx;
+    // the longest bar always belongs to the #1 entry: lateness for "least on time", ease (lowest miss rate) for "easiest"
+    const w = /least on time/i.test(title) ? (1 - v) / Math.max(...rows.map((r) => 1 - r[1]))
+      : /Easiest/.test(title) ? mn / v : v / mx;
     return `<li class="${k >= 5 ? "more" : ""}"><a href="${href(c)}" title="${esc(place(A[c] || {}))}">${c}</a><span class="bar"><i style="width:${(w * 100).toFixed(0)}%;background:${col}"></i></span><span class="v">${fmt(v)}</span></li>`;
   }).join("")}</ol>${rows.length > 5 ? `<button class="quiet more-btn" aria-expanded="false">Show ${rows.length}</button>` : ""}</article>`;
 }).join("");
