@@ -117,9 +117,9 @@ def main():
     for i, st in enumerate(sorted(stations)):
         a_st = a
         if st in have_until:
+            if have_until[st] >= b - pd.Timedelta(hours=3):
+                continue  # already complete up to the end of the window
             a_st = max(a, (have_until[st] - pd.Timedelta(days=1)).normalize())
-            if a_st >= b - pd.Timedelta(days=1):
-                continue
         info = ap_db.get(st, {})
         ids = [x for x in [info.get("lid"), st, info.get("icao")] if x]
         got = None
