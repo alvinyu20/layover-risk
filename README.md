@@ -2,8 +2,9 @@
 
 **Live site:** https://alvinyu20.github.io/layover-risk/
 
-Enter your flights and get the probability that you'll miss each connection, with the reasons
-behind the number:
+Enter your flight numbers and get the probability that you'll miss each connection, with the
+reasons behind the number. For US airlines' domestic flights the route and times fill in from the
+latest schedule; for anything else, add them from your booking.
 
 - **Measured, not guessed.** The core model is trained on roughly three years of US Bureau of
   Transportation Statistics (BTS) on-time records: every domestic flight by the major US airlines.
@@ -19,6 +20,11 @@ behind the number:
   passport control, transfer security, US preclearance, entry and bag-recheck rules). Every score shows
   its confidence level.
 
+The **Airports** page is a world map of every airport the site knows, with top-10 boards (most and
+least punctual, hardest to connect, stormiest, foggiest and more). Each airport has its own page:
+delays by hour, the best time of day to connect, a three-year trend, delay causes, a weather year,
+its top routes on a map and, for international hubs, what a connection there involves.
+
 See [docs/METHODOLOGY.md](docs/METHODOLOGY.md) for the research behind each factor and the
 out-of-sample accuracy results.
 
@@ -31,6 +37,8 @@ out-of-sample accuracy results.
 | `pipeline/build_dataset.py` | Builds simulated connections with trailing-history and weather features |
 | `pipeline/train.py` | Trains the models and runs the out-of-time backtest (`models/report.json`) |
 | `pipeline/export_web.py` | Exports models and lookup tables as JSON for the site |
+| `pipeline/airport_stats.py` | Builds the per-airport statistics and top-10 boards for the Airports pages |
+| `pipeline/build_map.mjs` | One-off: projects the world outline (Equal Earth) to `web/data/world.json` |
 | `pipeline/test_parity.py` | Checks the browser model gives the same predictions as LightGBM |
 | `pipeline/fetch_live.py` | Hourly METAR/TAF + FAA airport status for the site |
 | `pipeline/intl_data.json` | Curated international punctuality and transfer-procedure data |

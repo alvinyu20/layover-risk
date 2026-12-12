@@ -104,6 +104,7 @@ jobs:
         run: |
           cp ../web/data/meta.json /tmp/meta_prev.json 2>/dev/null || true
           python export_web.py ../models ../out ../raw ../web
+          python -u airport_stats.py ../raw ../wx/wx_hourly.parquet ../out ../models ../web
           python test_parity.py ../models ../out ../web
           if [ -f test_scenarios.mjs ]; then
             (cd ../web && python -m http.server 8765 >/dev/null 2>&1 &) ; sleep 2

@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Airports: delays, connections and weather · Layover Risk</title>
+  <meta name="description" content="Every major airport on one map: punctuality, cancellations, connection risk, weather and top-10 lists.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&family=Barlow+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%23FFC20E'/%3E%3Cpath d='M6 22h20M16 8v14M10 14l6-6 6 6' stroke='%231A2330' stroke-width='3' fill='none'/%3E%3C/svg%3E">
+</head>
+<body class="page-airports">
+  <main>
+    <section class="atlas">
+      <div class="atlas-head">
+        <h1>Airports</h1>
+        <label class="search"><span class="sr">Find an airport</span><input id="q" list="apts" placeholder="SEA, Tokyo…" autocomplete="off"><datalist id="apts"></datalist></label>
+      </div>
+      <div class="regions" role="group" aria-label="Zoom to region">
+        <button data-r="world" aria-pressed="false">World</button><button data-r="na" aria-pressed="true">North America</button><button data-r="eu" aria-pressed="false">Europe</button><button data-r="as" aria-pressed="false">Asia</button><button data-r="la" aria-pressed="false">Latin America</button>
+        <span class="zoom"><button data-z="1.6" aria-label="Zoom in">+</button><button data-z="0.625" aria-label="Zoom out">−</button></span>
+      </div>
+      <div id="map"></div>
+      <div class="legend" id="legend"></div>
+    </section>
+
+    <section class="facts" id="facts" aria-label="Airport superlatives"></section>
+
+    <section class="boards-wrap">
+      <h2>Top 10s</h2>
+      <div class="boards" id="boards"></div>
+    </section>
+
+    <section class="nat">
+      <div class="nat-block"><h2>When delays happen</h2><div id="nat-clock"></div></div>
+      <div class="nat-block"><h2>Airlines, on time</h2><div id="airlines"></div></div>
+    </section>
+  </main>
+  <footer class="colophon"><p id="period"></p><p><a href="https://github.com/alvinyu20/layover-risk/blob/main/docs/METHODOLOGY.md">Data and methods</a></p></footer>
+  <script type="module" src="js/airports.js"></script>
+</body>
+</html>
