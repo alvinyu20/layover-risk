@@ -6,8 +6,9 @@ Enter your flight numbers and get the probability that you'll miss each connecti
 reasons behind the number. For US airlines' domestic flights the route and times fill in from the
 latest schedule; for anything else, add them from your booking.
 
-- **Measured, not guessed.** The core model is trained on roughly three years of US Bureau of
-  Transportation Statistics (BTS) on-time records: every domestic flight by the major US airlines.
+- **Measured, not guessed.** The core model is built from roughly three years of US Bureau of
+  Transportation Statistics (BTS) on-time records: every domestic flight by the major US airlines
+  (the deployed model trains on the latest 12 months, weighted toward recent ones).
   From those it simulates millions of real connections (each inbound flight paired with real later
   departures of the same airline) and learns how often each one would have failed.
 - **Personal.** Your transfer time (seat position, gate change, customs, transfer security, bag
@@ -26,7 +27,8 @@ delays by hour, the best time of day to connect, a three-year trend, delay cause
 its top routes on a map and, for international hubs, what a connection there involves.
 
 See [docs/METHODOLOGY.md](docs/METHODOLOGY.md) for the research behind each factor and the
-out-of-sample accuracy results.
+out-of-sample accuracy results. Coding agents: start with [CLAUDE.md](CLAUDE.md) (architecture,
+commands, current status, next steps).
 
 ## Repository layout
 
@@ -39,7 +41,11 @@ out-of-sample accuracy results.
 | `pipeline/export_web.py` | Exports models and lookup tables as JSON for the site |
 | `pipeline/airport_stats.py` | Builds the per-airport statistics and top-10 boards for the Airports pages |
 | `pipeline/build_map.mjs` | One-off: projects the world outline (Equal Earth) to `web/data/world.json` |
-| `pipeline/test_parity.py` | Checks the browser model gives the same predictions as LightGBM |
+| `pipeline/test_parity.py` / `.mjs` | Checks the browser model gives the same predictions as LightGBM |
+| `pipeline/test_scenarios.mjs` | Behaviour checks on the exported site (run before every deploy) |
+| `pipeline/gate.py` | Quality gate: blocks deploying a model that is worse or miscalibrated |
+| `pipeline/experiments.py` | Rolling-origin experiments behind the design choices (`docs/rolling_experiments.json`) |
+| `pipeline/common.py` | Shared helpers (time zones, holidays, monthly statistics) |
 | `pipeline/fetch_live.py` | Hourly METAR/TAF + FAA airport status for the site |
 | `pipeline/intl_data.json` | Curated international punctuality and transfer-procedure data |
 | `web/` | The static site (no build step) |
@@ -80,8 +86,14 @@ cd pipeline
 python build_dataset.py ../raw ../wx/wx_hourly.parquet ../out
 python train.py ../out ../models --split 2025-09 --final
 python export_web.py ../models ../out ../raw ../web
-python test_parity.py ../models ../out ../web
+python airport_stats.py ../raw ../wx/wx_hourly.parquet ../out ../models ../web
+python test_parity.py ../models ../out ../web          # needs Node
+(cd ../web && python -m http.server 8765 &) ; node test_scenarios.mjs http://localhost:8765
+python gate.py ../models/report.json /path/to/previous/meta.json
 ```
+
+The `--split` month is the last data month minus 12 (the workflow computes it). Normally the
+**Update model** workflow runs all of this and commits the results.
 
 GitHub disables scheduled workflows in public repositories after 60 days without commits. If the
 weather stops updating, run **Deploy site** once from the Actions tab.
