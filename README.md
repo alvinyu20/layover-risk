@@ -2,9 +2,10 @@
 
 **Live site:** https://alvinyu20.github.io/layover-risk/
 
-Enter your flight numbers and get the probability that you'll miss each connection, with the
-reasons behind the number. For US airlines' domestic flights the route and times fill in from the
-latest schedule; for anything else, add them from your booking.
+Enter your flights (or paste them from your booking confirmation) and get the probability that
+you'll miss each connection, with the reasons behind the number. Start from your departure airport
+and type flight numbers: the route fills in from the latest US schedule and worldwide flight-tracking
+routes, and times from an old schedule are flagged until you check them against your booking.
 
 - **Measured, not guessed.** The core model is built from roughly three years of US Bureau of
   Transportation Statistics (BTS) on-time records: every domestic flight by the major US airlines
@@ -17,9 +18,10 @@ latest schedule; for anything else, add them from your booking.
 - **Live weather.** Airport forecasts (TAF) for the next ~30 hours feed the same weather features the
   model learned from historical observations.
 - **International.** Foreign hubs and international legs use a portable version of the model driven by
-  published airport and airline punctuality, plus a curated table of transfer procedures (Schengen
-  passport control, transfer security, US preclearance, entry and bag-recheck rules). Every score shows
-  its confidence level.
+  airport and airline punctuality (measured monthly for UK airports, EUROCONTROL-based for much of
+  Europe, published or regional figures elsewhere), plus transfer procedures for 125 hubs (Schengen
+  passport control, transfer security, US preclearance, entry and bag-recheck rules). Every score
+  shows its confidence level.
 
 The **Airports** page is a world map of every airport the site knows, with top-10 boards (most and
 least punctual, hardest to connect, stormiest, foggiest and more). Each airport has its own page:
@@ -47,7 +49,10 @@ commands, current status, next steps).
 | `pipeline/experiments.py` | Rolling-origin experiments behind the design choices (`docs/rolling_experiments.json`) |
 | `pipeline/common.py` | Shared helpers (time zones, holidays, monthly statistics) |
 | `pipeline/fetch_live.py` | Hourly METAR/TAF + FAA airport status for the site |
-| `pipeline/intl_data.json` | Curated international punctuality and transfer-procedure data |
+| `pipeline/intl_data.json` | Curated international punctuality and transfer-procedure data (125 hubs) |
+| `pipeline/fetch_intl.py` | UK CAA and EUROCONTROL punctuality -> `pipeline/intl_measured.json` |
+| `pipeline/export_callsign_routes.py` | Worldwide flight-number routes (Virtual Radar Server data) -> `web/data/callsigns/` |
+| `pipeline/test_booking.mjs` | Checks the "paste from your booking" parser (`web/js/booking.js`) |
 | `web/` | The static site (no build step) |
 | `scripts/download_bts.sh` / `.ps1` | Run locally: download BTS months, upload them, start the update |
 | `scripts/install_monthly_*` | Schedule that download monthly (macOS launchd / Windows Task Scheduler) |

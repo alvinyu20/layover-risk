@@ -23,6 +23,9 @@ whatever your layover, and it gets you rebooked rather than stranded mid-connect
 | [FAA NAS Status](https://nasstatus.faa.gov/) | Ground stops, ground delay programs, closures | Shown as alerts, hourly |
 | [ACI EUROPE Airport Performance Network](https://www.aci-europe.org/) | Arrival and departure punctuality for 30 large European airports (2025 annual), monthly network averages for seasonality | Measured |
 | Cirium On-Time Performance Review 2025, OAG Punctuality League | Punctuality for selected non-US airports and airlines | Measured where available; regional estimates otherwise, labelled as such |
+| [UK CAA punctuality statistics](https://www.caa.co.uk/data-and-analysis/uk-aviation-market/flight-punctuality/) | Every scheduled flight at 25 UK airports, by airport, route, airline and direction, in delay bands, monthly | Latest 12 months; converted exactly to the training definitions (below) |
+| [EUROCONTROL pre-departure delay, all causes](https://ansperformance.eu/data/) | Daily departures and total departure-delay minutes for ~330 European airports | Latest 12 months; mapped to late shares (validation below) |
+| [Virtual Radar Server standing data](https://github.com/vradarserver/standing-data) | The usual route of each airline flight number worldwide (no times), crowd-maintained, CC0 | 834 airlines; refreshed on every deploy |
 
 Data checks before modelling: every day of every month is present; monthly on-time rates (68–86%)
 track known events (the July 2024 CrowdStrike outage, the November 2025 shutdown flight cuts, the
@@ -42,7 +45,7 @@ at all, in line with published industry analyses.
 | **Getting off the plane** | 2–8 min from the front, 5–14 from the middle, 8–20 from the back; ×1.35 for wide-bodies |
 | **Walking and terminal changes** | Airport-specific walk times for 50 US hubs. Terminal changes that need security re-screening add a TSA queue (PreCheck shorter) |
 | **US entry** | All international arrivals clear CBP at the first US airport, collect checked bags, re-check them and re-screen, even when connecting onward internationally (the US has no sterile transit). Queue ranges per airport; Global Entry and visitor status change them. Flights from preclearance airports (Canada, Dublin, Shannon, Abu Dhabi and others) arrive as domestic |
-| **Foreign hubs** | Schengen passport checks when crossing the Schengen boundary, transfer security where required (e.g., all transfers at LHR, CDG, IST, DXB, DOH), entry and bag recheck for international-to-domestic connections in countries that require it, US preclearance when connecting to the US, terminal changes. Curated for 68 hubs in `pipeline/intl_data.json` |
+| **Foreign hubs** | Schengen passport checks when crossing the Schengen boundary, transfer security where required (e.g., all transfers at LHR, CDG, IST, DXB, DOH), entry and bag recheck for international-to-domestic connections in countries that require it, US preclearance when connecting to the US, terminal changes. Curated for 125 hubs in `pipeline/intl_data.json` |
 | **Boarding cutoff** | Doors close about 10 minutes before departure (6–15); 12–22 for international departures |
 | **Separate tickets** | Checked bags must be collected and re-checked before the next airline's bag-drop deadline (45 min domestic, 60 international), and there's no rebooking protection |
 
@@ -181,6 +184,59 @@ slack.
   checked bags lowers it.
 - A Frankfurt connection uses the portable model.
 
+## International punctuality
+
+The portable model (B) needs four numbers for a foreign connection: how often the hub's arrivals
+and departures run more than 15 minutes late, how often the origin's departures do, and the
+airline's record. In the US training data a "late arrival" is one more than 15 minutes late or
+cancelled, out of all scheduled arrivals; a late departure is one leaving more than 15 minutes late,
+out of departures operated.
+
+- **UK (measured).** The UK CAA files give each airport's flights in delay bands plus cancellations,
+  so the training definitions are reproduced exactly, month by month, for 24 UK airports
+  (`pipeline/fetch_intl.py`).
+- **Europe (published level, own seasonality).** For the 24 hubs with a published ACI EUROPE 2025
+  level we keep that level and replace the old Europe-wide monthly multiplier with each airport's
+  own month-to-month pattern from EUROCONTROL data. Within an airport, EUROCONTROL's average
+  departure delay and the measured late share move together almost perfectly (median monthly
+  correlation 0.98 across UK airports).
+- **Europe (estimated).** 56 more European airports get estimates from EUROCONTROL's average
+  all-cause departure delay through a logit-linear mapping:
+
+| Mapping | Fitted on | Tested on | Error | Regional average instead |
+| --- | --- | --- | --- | --- |
+| Late departures | 120 UK airport-months (r = 0.97) | 23 continental hubs vs ACI 2025, out of sample | 2.5 points mean absolute, bias −0.6 | 5.9 points |
+| Late arrivals | 23 continental hubs | Leave one airport out | 2.1 points | 3.2 points |
+
+  A UK-fitted arrival mapping was rejected: it ran 5.3 points high on the continent (UK arrivals
+  really are later), worse than the regional average.
+- **Elsewhere**: Cirium/OAG figures where published, otherwise a regional estimate, labelled as
+  such on the site. 125 hubs have hand-written transfer rules; any other airport gets typical
+  times and its region's punctuality.
+
+## Looking up a flight number
+
+Two free sources, neither reliable alone for a future date:
+
+- the last month of US on-time data (route and times, US airlines only, about 3 months old);
+- community flight-tracking routes (route only, worldwide, refreshed on every deploy).
+
+Measured on real flights (June schedule plus mid-September route data, against what flew in
+September; 150,000 flight-days, US airlines):
+
+| Lookup status | Share of flights | Right route, starting airport unknown | Right route, starting airport known |
+| --- | --- | --- | --- |
+| Both sources agree | 28–32% | 75% | 98% |
+| One source only | 11–36% | 55% | 89% |
+| Several candidates (asks you to pick) | 3–59% | true route offered 63% | true route offered 79% |
+
+So the site asks for the starting airport first; each later flight starts where the previous one
+lands. Even on the right route, three-month-old times were within 10 minutes only 56% of the time
+(74% for one-month-old), so schedule times are shown as "check your booking" until confirmed or
+edited, and results note unconfirmed times. Southwest and Allegiant renumber flights at every
+schedule change, so their numbers rarely match. "Paste from your booking" avoids lookups
+altogether; the parser is tested on eight confirmation formats (`pipeline/test_booking.mjs`).
+
 ## Known limitations
 
 - **Transfer times are modelled, not measured.** No public data records how long passengers take
@@ -194,9 +250,13 @@ slack.
   stopping on two calm months cut it to 19 trees. The quality gate caught that; with a fixed 150
   rounds of simpler trees the band is calibrated (6.7% vs 6.8%). Live weather and FAA alerts help
   within a day or two.
-- **Outside the US**, flight-level history isn't available. Foreign airports use published
-  airport punctuality (measured for 30 European airports and a few others, regional estimates
-  elsewhere), and the confidence label says so.
+- **Outside the US**, flight-level history isn't available, so the portable model hasn't been
+  tested on real foreign connections yet (Brazil's flight-level data would allow it). Foreign
+  airports use airport-level punctuality: measured monthly for 24 UK airports, published levels
+  for about 30 more, EUROCONTROL-based estimates for 56 European airports, regional estimates
+  elsewhere. The confidence label says so.
+- **Flight-number lookup** for future dates relies on months-old schedules and crowd-sourced
+  routes; see "Looking up a flight number" for how often it's right.
 - **Different-airport connections** (e.g., LGA to JFK) aren't supported.
 
 ## Keeping it current
@@ -206,4 +266,6 @@ BTS refuses connections from cloud servers, so a scheduled job on a home compute
 new month. That starts the **Update model** workflow: weather history, rebuild, retrain, backtest,
 parity and behaviour checks, then a quality gate. The gate blocks deploying a model that doesn't
 beat the baselines, is miscalibrated, or is clearly worse than the deployed one. Live weather and
-FAA status refresh hourly regardless.
+FAA status refresh hourly regardless. The same workflow refreshes the UK CAA and EUROCONTROL data
+(falling back to the last good copy if a source changes), and every deploy refreshes the
+flight-number routes.
