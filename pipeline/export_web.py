@@ -218,7 +218,12 @@ def main():
         t = t[t >= 0.03 * len(g)].head(8)
         if len(t) >= 2:
             ref_hubs_by_mkt[mk] = [[h, round(float(n / t.sum()), 4)] for h, n in t.items()]
-    shutil.copy(os.path.join(os.path.dirname(__file__), "intl_data.json"), os.path.join(args.web, "data", "intl.json"))
+    # curated rules + measured/estimated punctuality (fetch_intl.py) in one file for the site
+    idata = json.load(open(os.path.join(os.path.dirname(__file__), "intl_data.json")))
+    mp = os.path.join(os.path.dirname(__file__), "intl_measured.json")
+    if os.path.exists(mp):
+        idata["measured"] = json.load(open(mp))
+    json.dump(idata, open(os.path.join(args.web, "data", "intl.json"), "w"), separators=(",", ":"))
     rep = json.load(open(os.path.join(args.models, "report.json"))) if os.path.exists(os.path.join(args.models, "report.json")) else {}
     months = sorted(re.search(r"(\d{4}_\d{2})", f).group(1) for f in glob.glob(os.path.join(args.raw, "bts_*.parquet")))
     # example itinerary for the "Load an example" button: a real Seattle-Chicago-Boston connection

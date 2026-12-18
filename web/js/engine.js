@@ -148,11 +148,20 @@ export class Engine {
     if (a.arr_a15 != null) return { a15: a.arr_a15, a60: a.arr_a60, amean: a.arr_amean, d15: a.dep_d15, dmean: a.dep_dmean, cx: a.dep_cx, src: "bts" };
     const i = a.intl || this.intl.airports[code];
     const reg = this.intl.regions[i?.region ?? a.region] || null;
-    let a15 = i?.a15 ?? reg?.a15 ?? 0.24, d15 = i?.d15 ?? reg?.d15 ?? 0.27;
-    const src = i ? i.src : "est";
-    if (i && (i.region === "EU" || i.region === "UK") && month) {
-      a15 *= this.intl.season.europe_arr[month - 1];
-      d15 *= this.intl.season.europe_dep[month - 1];
+    const ms = this.intl.measured?.airports?.[code];
+    let a15, d15, src;
+    if (ms) {
+      // measured (UK CAA) or estimated from EUROCONTROL delay data, with the airport's own month-by-month pattern
+      a15 = (month && ms.a15_m?.[month - 1]) ?? ms.a15;
+      d15 = (month && ms.d15_m?.[month - 1]) ?? ms.d15;
+      src = ms.src;
+    } else {
+      a15 = i?.a15 ?? reg?.a15 ?? 0.24; d15 = i?.d15 ?? reg?.d15 ?? 0.27;
+      src = i ? i.src : "est";
+      if (i && (i.region === "EU" || i.region === "UK") && month) {
+        a15 *= this.intl.season.europe_arr[month - 1];
+        d15 *= this.intl.season.europe_dep[month - 1];
+      }
     }
     const mm = this.meta.moments; // US cross-airport regressions: a60, amean from a15; dmean from d15
     return { a15, d15, a60: mm.a60[0] + mm.a60[1] * a15, amean: mm.amean[0] + mm.amean[1] * a15,
@@ -279,7 +288,8 @@ export class Engine {
       ? weatherScenarios(wd, null).reduce((a, sc) => a + sc.w * predict(this.C, { ...c, h_cat: sc.feats.h_cat, h_ts: sc.feats.h_ts, h_snow: sc.feats.h_snow, h_fz: sc.feats.h_fz, h_gust: sc.feats.h_gust }), 0)
       : (this.carriers.carriers[O.carrier]?.cx ?? 0.015);
 
-    const srcName = { bts: "US on-time data", aci2025: "ACI Europe 2025, adjusted for the month", cirium2025: "Cirium 2025", est: "regional estimate" };
+    const srcName = { bts: "US on-time data", aci2025: "ACI Europe 2025, adjusted for the month", cirium2025: "Cirium 2025", est: "regional estimate",
+      ukcaa: "UK CAA, measured for this month", euro: "estimated from EUROCONTROL delay data", anac: "ANAC Brazil, measured for this month" };
     const factors = await this.explain(f, Tq, mixed, pMiss, { arrL, wh, wo, tt, inKnown, origin: I.origin, orgSrc: srcName[orgS.src] || orgS.src });
     const next = this.laterFlights(O.carrier, hub, O.dest, depL.hr);
 
@@ -289,7 +299,7 @@ export class Engine {
       if (DEFUNCT[leg.carrier]) notes.push(`${DEFUNCT[leg.carrier]} Its history isn't used.`);
       if (CARRIER_ALIAS[leg.carrier]) notes.push(`${leg.carrier} flights are scored as part of the ${CARRIER_ALIAS[leg.carrier]} network since the merger.`);
     }
-    if (!inKnown) notes.push(`${I.carrier}${I.number || ""} from ${I.origin} isn't in the US on-time data, so its delay risk comes from ${orgS.src === "est" ? "regional estimates" : "published airport punctuality"} and the airline's record.`);
+    if (!inKnown) notes.push(`${I.carrier}${I.number || ""} from ${I.origin} isn't in the US on-time data, so its delay risk comes from ${orgS.src === "est" ? "regional estimates" : orgS.src === "euro" ? "estimates from EUROCONTROL delay data" : "measured airport punctuality"} and the airline's record.`);
     if (!outKnown) notes.push(`The onward flight to ${O.dest} isn't in the US on-time data; its departure punctuality is modelled from ${hub}'s overall record.`);
     if (!useA) notes.push(`${hub} is outside the US, so the score uses the portable model (validated on US data with airport-level punctuality only).`);
     if (inKnown && !inFl?.n) notes.push(`No recent history for ${I.carrier}${I.number}; using the ${I.origin}–${hub} route record.`);

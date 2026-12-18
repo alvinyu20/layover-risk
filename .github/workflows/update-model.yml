@@ -103,6 +103,7 @@ jobs:
         working-directory: pipeline
         run: |
           cp ../web/data/meta.json /tmp/meta_prev.json 2>/dev/null || true
+          python -u fetch_intl.py /tmp/intl || echo "::warning::International punctuality fetch failed; keeping the committed intl_measured.json"
           git clone -q --depth 1 https://github.com/vradarserver/standing-data /tmp/sd
           python export_callsign_routes.py /tmp/sd ../web "$(git -C /tmp/sd log -1 --format=%cs)"
           python export_web.py ../models ../out ../raw ../web
@@ -132,7 +133,7 @@ jobs:
           cp models/report.json docs/backtest_report.json
           git config user.name "layover-risk bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add web/model web/data/*.json web/data/flights web/data/callsigns docs/backtest_report.json
+          git add web/model web/data/*.json web/data/flights web/data/callsigns pipeline/intl_measured.json docs/backtest_report.json
           if git diff --cached --quiet; then echo "deployed=false" >> "$GITHUB_OUTPUT"; exit 0; fi
           git commit -m "Update model with BTS data through $END"
           git push origin HEAD:main
