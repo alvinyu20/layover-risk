@@ -44,7 +44,25 @@ export class Engine {
     return this.shards[carrier];
   }
 
-  /** All legs for a flight number in the latest schedule: [{origin,dest,dep,arr,block,dist,days,op}] */
+  /** IATA airline codes we have worldwide routes for: {code: {icao, name, n}} */
+  async airlineIndex() {
+    if (!this._ai) { try { this._ai = (await (await fetch(`${this.base}/data/callsigns/index.json`)).json()).airlines; } catch { this._ai = {}; } }
+    return this._ai;
+  }
+
+  /** Worldwide usual routes by flight number (community flight-tracking data), one file per airline. */
+  async callsignsFor(carrier) {
+    this.cs ??= {};
+    if (!(carrier in this.cs)) {
+      try {
+        const r = await fetch(`${this.base}/data/callsigns/${carrier}.json`);
+        this.cs[carrier] = r.ok ? await r.json() : null;
+      } catch { this.cs[carrier] = null; }
+    }
+    return this.cs[carrier];
+  }
+
+  /** All legs for a flight number in the latest US schedule: [{origin,dest,dep,arr,block,dist,days,dow,op}] */
   async lookup(carrier, number) {
     carrier = CARRIER_ALIAS[carrier] || carrier;
     const s = await this.flightsFor(carrier);
@@ -55,9 +73,56 @@ export class Engine {
       if (fl !== String(Number(number))) continue;
       const r = Object.fromEntries(F.map((f, i) => [f, row[i]]));
       if (r.crs_dep == null) continue;
-      out.push({ origin: o, dest: d, dep: r.crs_dep, arr: r.crs_arr, block: r.block, dist: r.dist, days: r.days, op: r.op });
+      out.push({ origin: o, dest: d, dep: r.crs_dep, arr: r.crs_arr, block: r.block, dist: r.dist, days: r.days, dow: r.dow, op: r.op });
     }
     return out.sort((a, b) => (b.days || 0) - (a.days || 0));
+  }
+
+  /**
+   * Find what a flight number most likely is on a given date.
+   * Two free sources, neither reliable alone for future dates (see METHODOLOGY, "Looking up a flight number"):
+   *   schedule: last month of US on-time data (times, US airlines only, months old)
+   *   usual:    community flight-tracking routes (route only, worldwide, updated daily)
+   * `near` narrows by a known origin/destination (e.g. the previous flight lands at the origin).
+   * Returns {status, cands:[{origin,dest,dep,arr,block,src:Set,dowOk}], schedMonth, stale}
+   *   status: "match" (both sources agree on one route) | "check" (one route, one source)
+   *           | "pick" (several routes) | "none"
+   */
+  async findFlight(carrier, number, { date = null, origin = null, dest = null } = {}) {
+    const n = String(Number(number));
+    const sched = await this.lookup(carrier, n);
+    const cs = await this.callsignsFor(carrier) || (CARRIER_ALIAS[carrier] ? await this.callsignsFor(CARRIER_ALIAS[carrier]) : null);
+    const usual = cs?.r?.[n]?.split("-") || [];
+    const pairs = usual.slice(1).map((d, i) => [usual[i], d]);
+    const bit = date ? 1 << ((new Date(date + "T12:00:00Z").getUTCDay() + 6) % 7) : 0;
+    const m = new Map();
+    for (const g of sched) m.set(`${g.origin}|${g.dest}`, { ...g, src: new Set(["schedule"]), dowOk: bit && g.dow != null ? !!(g.dow & bit) : null });
+    for (const [o, d] of pairs) {
+      const k = `${o}|${d}`;
+      if (m.has(k)) m.get(k).src.add("usual");
+      else if (this.apt(o)?.tz && this.apt(d)?.tz) m.set(k, { origin: o, dest: d, dep: null, arr: null, block: null, days: 0, src: new Set(["usual"]), dowOk: null });
+    }
+    let cands = [...m.values()];
+    if (origin) cands = cands.filter((c) => c.origin === origin);
+    if (dest) cands = cands.filter((c) => c.dest === dest);
+    // a schedule route that doesn't fly on this weekday is a weaker candidate, not an impossible one (schedules change)
+    const score = (c) => (c.src.has("usual") ? 50 : 0) + (c.src.has("schedule") ? 20 + (c.days || 0) : 0) + (c.dowOk === true ? 15 : c.dowOk === false ? -25 : 0);
+    cands.sort((a, b) => score(b) - score(a));
+    const schedMonth = this.shards[CARRIER_ALIAS[carrier] || carrier]?.month || null;
+    let stale = false;
+    if (date && schedMonth) {
+      const [y, mo] = schedMonth.split("_").map(Number);
+      stale = (new Date(date + "T00:00:00Z") - Date.UTC(y, mo, 1)) / 864e5 > 21; // more than 3 weeks past the schedule month
+    }
+    let status = "none";
+    if (cands.length === 1) status = cands[0].src.size === 2 ? "match" : "check";
+    else if (cands.length > 1) {
+      const [a, b] = cands;
+      // one route clearly ahead: in both sources, or the only one flying this weekday
+      if (a.src.size === 2 && b.src.size < 2 && a.dowOk !== false) status = "match";
+      else status = "pick";
+    }
+    return { status, cands, schedMonth, stale, usualDate: cs?.src || null };
   }
 
   async flightStats(carrier, number, o, d) {
@@ -82,7 +147,7 @@ export class Engine {
     const a = this.apt(code) || {};
     if (a.arr_a15 != null) return { a15: a.arr_a15, a60: a.arr_a60, amean: a.arr_amean, d15: a.dep_d15, dmean: a.dep_dmean, cx: a.dep_cx, src: "bts" };
     const i = a.intl || this.intl.airports[code];
-    const reg = i ? this.intl.regions[i.region] : null;
+    const reg = this.intl.regions[i?.region ?? a.region] || null;
     let a15 = i?.a15 ?? reg?.a15 ?? 0.24, d15 = i?.d15 ?? reg?.d15 ?? 0.27;
     const src = i ? i.src : "est";
     if (i && (i.region === "EU" || i.region === "UK") && month) {

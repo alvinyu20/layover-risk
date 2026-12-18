@@ -15,7 +15,7 @@
   <section class="hero">
     <div class="hero-text">
       <h1>Will you make your connection?</h1>
-      <p class="lede">Flight numbers in, odds out. Built from 25 million real flights, live airport weather and how long you take to change planes.</p>
+      <p class="lede">Your flights in, odds out. Built from 25 million real flights, live airport weather and how long you take to change planes.</p>
     </div>
     <div id="hero-map" class="hero-map" aria-hidden="true"></div>
   </section>
@@ -24,6 +24,19 @@
     <section class="itinerary" aria-labelledby="it-h">
       <h2 id="it-h">Your flights</h2>
       <form id="trip" novalidate>
+        <div class="trip-head">
+          <label class="start"><span>Starting from</span><input name="start" list="apt-list" placeholder="SEA" maxlength="3" autocomplete="off" spellcheck="false" autocapitalize="characters"></label>
+          <button type="button" id="paste-open" class="chip-btn" aria-expanded="false"></button>
+        </div>
+        <div id="paste" class="paste" hidden>
+          <label for="paste-text">Copy the flights from your confirmation email, airline app or booking site, then paste here</label>
+          <textarea id="paste-text" rows="6" spellcheck="false" placeholder="UA 1234  Sat, Jan 10  Seattle (SEA) 8:05 AM  Chicago (ORD) 2:10 PM&#10;UA 567  Chicago (ORD) 3:20 PM  Boston (BOS) 6:45 PM"></textarea>
+          <div class="paste-actions">
+            <button type="button" id="paste-go" class="primary small">Fill in my flights</button>
+            <button type="button" id="paste-cancel" class="quiet">Cancel</button>
+          </div>
+          <p id="paste-msg" class="paste-msg" role="status"></p>
+        </div>
         <ol id="legs" class="legs"></ol>
         <div class="leg-actions">
           <button type="button" id="add-leg" class="chip-btn"></button>
@@ -49,28 +62,36 @@
     <p class="fine">An estimate, not a guarantee. Airlines may hold or rebook flights; always check your airline's app on the day.</p>
   </footer>
 
+  <datalist id="apt-list"></datalist>
+
   <template id="leg-tpl">
     <li class="leg">
-      <div class="leg-row">
-        <label class="f-code"><span class="sr">Flight number</span><input name="code" placeholder="UA 1234" autocomplete="off" spellcheck="false" maxlength="8"></label>
-        <label class="f-date"><span class="sr">Date</span><input name="date" type="date" required></label>
-        <button type="button" class="icon-btn edit" aria-label="Edit route and times" aria-expanded="false"></button>
+      <div class="leg-card">
+      <div class="leg-head">
+        <label class="f-code"><span class="sr">Flight number</span><input name="code" placeholder="UA 1234" autocomplete="off" spellcheck="false" autocapitalize="characters" maxlength="8"></label>
+        <label class="f-date"><span class="sr">Date</span><input name="date" type="date"></label>
         <button type="button" class="icon-btn remove" aria-label="Remove this flight"></button>
       </div>
-      <div class="leg-route" aria-live="polite"></div>
-      <div class="leg-detail" hidden>
-        <label>From<input name="origin" maxlength="3" autocomplete="off" placeholder="SEA"></label>
-        <label>To<input name="dest" maxlength="3" autocomplete="off" placeholder="ORD"></label>
-        <label>Departs<input name="dep" type="time"></label>
-        <label>Arrives<input name="arr" type="time"></label>
+      <div class="leg-route">
+        <span class="apt-from" aria-label="From"></span>
+        <span class="rt-line" aria-hidden="true"></span>
+        <label class="f-dest"><span class="sr">To</span><input name="dest" list="apt-list" placeholder="To" maxlength="3" autocomplete="off" spellcheck="false" autocapitalize="characters"></label>
+        <label class="f-dep"><span>Departs</span><input name="dep" type="time"></label>
+        <label class="f-arr"><span>Arrives <b class="plus" hidden></b></span><input name="arr" type="time"></label>
       </div>
-      <p class="lookup" aria-live="polite"></p>
-      <div class="conn-opts" role="group">
-        <div class="conn-at"></div>
-        <div class="seg" data-name="seat" data-label="Seat"></div>
-        <div class="seg" data-name="gates" data-label="Next gate"></div>
-        <div class="seg" data-name="bags" data-label="Bags"></div>
-        <div class="seg" data-name="tickets" data-label="Booking"></div>
+      <div class="leg-status" aria-live="polite"></div>
+      </div>
+      <div class="stop">
+        <div class="stop-head">
+          <span class="stop-time"></span>
+          <button type="button" class="stop-toggle" aria-expanded="false"></button>
+        </div>
+        <div class="stop-opts" hidden>
+          <div class="seg" data-name="seat" data-label="Seat"></div>
+          <div class="seg" data-name="gates" data-label="Next gate"></div>
+          <div class="seg" data-name="bags" data-label="Bags"></div>
+          <div class="seg" data-name="tickets" data-label="Booking"></div>
+        </div>
       </div>
     </li>
   </template>

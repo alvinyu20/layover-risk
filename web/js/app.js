@@ -1,5 +1,6 @@
-import { Engine } from "./engine.js";
-import { nav, icon, esc, $, $$, C, reducedMotion } from "./ui.js";
+import { Engine, DEFUNCT } from "./engine.js";
+import { nav, icon, esc, $, $$, C, reducedMotion, CARRIER_NAMES } from "./ui.js";
+import { parseBooking } from "./booking.js";
 import { WorldMap, boundsFor } from "./map.js";
 
 nav("check");
@@ -29,13 +30,14 @@ const parseCode = (s) => { const m = /^\s*([A-Za-z0-9]{2})\s*(\d{1,4})\s*$/.exec
 // ------------------------------------------------------------------ option controls
 const SEGS = {
   seat: [["", "Not sure"], ["front", "Front"], ["middle", "Middle"], ["back", "Back"]],
-  gates: [["unknown", "Not sure"], ["same", "Same area"], ["concourse", "Other concourse"], ["terminal", "Other terminal"], ["landside", "+ security"]],
+  gates: [["unknown", "Not sure"], ["same", "Same area"], ["concourse", "Other concourse"], ["terminal", "Other terminal"], ["landside", "Through security again"]],
   bags: [["none", "Carry-on"], ["through", "Checked"]],
-  tickets: [["one", "One booking"], ["separate", "Separate"]],
+  tickets: [["one", "One booking"], ["separate", "Separate bookings"]],
 };
 const SEG_ICON = { seat: "seat", gates: "walk", bags: "bag", tickets: "ticket" };
 const YOU = [["precheck", "shield", "PreCheck"], ["globalEntry", "passport", "Global Entry"], ["visitor", "globe", "Visitor to the US"],
   ["kids", "child", "With kids"], ["mobility", "wheelchair", "Wheelchair"]];
+const PLACEHOLDERS = ["UA 1234", "DL 456", "AA 78", "AS 901"];
 let uid = 0;
 
 function buildSegs(li) {
@@ -45,111 +47,238 @@ function buildSegs(li) {
     seg.innerHTML = `<span class="seg-l">${icon(SEG_ICON[name])}${seg.dataset.label}</span><span class="seg-o">${SEGS[name].map(([v, l], i) =>
       `<label><input type="radio" name="${name}-${id}" value="${v}" ${i === 0 ? "checked" : ""}><span>${l}</span></label>`).join("")}</span>`;
   }
-  $(".edit", li).innerHTML = icon("edit");
   $(".remove", li).innerHTML = icon("close");
+  $(".rt-line", li).innerHTML = icon("plane");
 }
 const segVal = (li, name) => $(`.seg[data-name=${name}] input:checked`, li)?.value ?? "";
+const segLabel = (li, name) => SEGS[name].find(([v]) => v === segVal(li, name))?.[1] ?? "";
+
+function stopSummary(li) {
+  // what's set, as icon chips; defaults stay quiet
+  const bits = [];
+  if (segVal(li, "seat")) bits.push(`${icon("seat")}${segLabel(li, "seat")}`);
+  if (segVal(li, "gates") !== "unknown") bits.push(`${icon("walk")}${segLabel(li, "gates")}`);
+  if (segVal(li, "bags") === "through") bits.push(`${icon("bag")}Checked bags`);
+  if (segVal(li, "tickets") === "separate") bits.push(`${icon("ticket")}Separate bookings`);
+  const open = !$(".stop-opts", li).hidden;
+  $(".stop-toggle", li).innerHTML = (bits.length ? bits.map((b) => `<span class="sum">${b}</span>`).join("") : `<span class="sum muted">Seat, gates, bags</span>`)
+    + `<span class="chev">${open ? "Done" : "Change"}</span>`;
+}
 
 // ------------------------------------------------------------------ itinerary
-function addLeg(values = {}) {
+const legsEl = () => $$("#legs .leg");
+const val = (li, n) => $(`[name=${n}]`, li).value.trim();
+const startCode = () => $("[name=start]").value.trim().toUpperCase();
+const originOf = (li) => { const p = li.previousElementSibling; return p ? val(p, "dest").toUpperCase() : startCode(); };
+
+function addLeg(values = {}, { focus = false } = {}) {
   const li = $("#leg-tpl").content.firstElementChild.cloneNode(true);
   $("#legs").appendChild(li);
   buildSegs(li);
-  $("[name=code]", li).placeholder = ["UA 1234", "DL 456", "AA 78", "AS 901"][($$("#legs .leg").length - 1) % 4];
-  for (const [k, v] of Object.entries(values)) { const el = $(`[name=${k}]`, li); if (el) el.value = v; }
   const prev = li.previousElementSibling;
-  if (!values.date) $("[name=date]", li).value = prev ? $("[name=date]", prev).value : new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10);
-  if (prev && !values.origin) $("[name=origin]", li).value = $("[name=dest]", prev).value;
-  $(".remove", li).addEventListener("click", () => { li.remove(); renumber(); drawHero(); });
-  $(".edit", li).addEventListener("click", () => showDetail(li, $(".leg-detail", li).hidden));
+  $("[name=code]", li).placeholder = PLACEHOLDERS[(legsEl().length - 1) % PLACEHOLDERS.length];
+  for (const [k, v] of Object.entries(values)) { const el = $(`[name=${k}]`, li); if (el && v != null) el.value = v; }
+  if (!values.date && prev) $("[name=date]", li).value = nextDate(prev);
+  if (values.confirmed) li.dataset.confirmed = "1";
+
+  $(".remove", li).addEventListener("click", () => { const nx = li.nextElementSibling; li.remove(); refresh(); nx && $("[name=code]", nx).value && lookupLeg(nx); });
   const code = $("[name=code]", li);
   let t;
-  code.addEventListener("input", () => { clearTimeout(t); t = setTimeout(() => { if (parseCode(code.value)) lookupLeg(li); }, 450); });
-  code.addEventListener("change", () => lookupLeg(li));
-  for (const n of ["origin", "dest"]) $(`[name=${n}]`, li).addEventListener("input", (e) => { e.target.value = e.target.value.toUpperCase(); });
-  for (const n of ["origin", "dest", "dep", "arr"]) $(`[name=${n}]`, li).addEventListener("change", () => { routeLine(li); renumber(); drawHero(); });
-  renumber();
-  routeLine(li);
+  code.addEventListener("input", () => {
+    code.value = code.value.toUpperCase();
+    clearTimeout(t);
+    if (parseCode(code.value)) t = setTimeout(() => lookupLeg(li), 350);
+    else setStatus(li, "");
+  });
+  code.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter") return;
+    e.preventDefault(); clearTimeout(t); lookupLeg(li);
+    const d = $("[name=date]", li); if (!d.value) d.focus();
+  });
+  $("[name=date]", li).addEventListener("change", () => {
+    const nx = li.nextElementSibling;
+    if (nx && (!val(nx, "date") || nx.dataset.dateAuto)) { $("[name=date]", nx).value = nextDate(li); nx.dataset.dateAuto = "1"; }
+    if (parseCode(code.value)) lookupLeg(li); else refresh();
+  });
+  const dest = $("[name=dest]", li);
+  dest.addEventListener("input", () => {
+    dest.value = dest.value.toUpperCase().replace(/[^A-Z]/g, "");
+    li.dataset.destSrc = dest.value ? "user" : "";
+    if (dest.value.length === 3) { refresh(); relookNext(li); }
+  });
+  dest.addEventListener("change", () => { refresh(); relookNext(li); });
+  for (const n of ["dep", "arr"]) $(`[name=${n}]`, li).addEventListener("input", () => { li.dataset.confirmed = "1"; li.dataset.times = "user"; refresh(); });
+  const tog = $(".stop-toggle", li);
+  tog.addEventListener("click", () => { const o = $(".stop-opts", li); o.hidden = !o.hidden; tog.setAttribute("aria-expanded", !o.hidden); stopSummary(li); });
+  $(".stop-opts", li).addEventListener("change", () => stopSummary(li));
+  stopSummary(li);
+  refresh();
+  if (focus) code.focus();
   return li;
 }
 
-function showDetail(li, open) {
-  $(".leg-detail", li).hidden = !open;
-  $(".edit", li).setAttribute("aria-expanded", open);
+/** The next flight's date: same day, or the arrival day if this flight lands after midnight. */
+function nextDate(li) {
+  const d = val(li, "date");
+  if (!d) return "";
+  const r = tryResolve(li);
+  return r ? localDate(r.arrUTC, engine.apt(r.dest).tz) : d;
 }
 
-function renumber() {
-  const legs = $$("#legs .leg");
-  legs.forEach((li) => {
+function relookNext(li) {
+  const nx = li.nextElementSibling;
+  if (nx && parseCode(val(nx, "code"))) lookupLeg(nx);
+}
+
+/** Route and times in UTC for one card, or null if something is missing. */
+function tryResolve(li) {
+  const origin = originOf(li), dest = val(li, "dest").toUpperCase(), date = val(li, "date"), dep = val(li, "dep"), arr = val(li, "arr");
+  if (!engine.airports) return null;
+  const o = engine.apt(origin), d = engine.apt(dest);
+  if (!o?.tz || !d?.tz || !date || !dep || !arr) return null;
+  const depUTC = localToUTC(date, dep, o.tz);
+  let arrUTC = localToUTC(date, arr, d.tz);
+  while (arrUTC <= depUTC) arrUTC = new Date(arrUTC.getTime() + 864e5);
+  return { origin, dest, depUTC, arrUTC, block: (arrUTC - depUTC) / 60000 };
+}
+
+const fmtDur = (m) => `${m >= 60 ? Math.floor(m / 60) + " h " : ""}${Math.round(m % 60)} min`;
+
+/** Everything derived from the cards: origins, +1 days, layover readouts, remove buttons, hero map. */
+function refresh() {
+  const legs = legsEl();
+  legs.forEach((li, i) => {
+    const from = originOf(li);
+    $(".apt-from", li).textContent = from || "From";
+    $(".apt-from", li).classList.toggle("empty", !from);
     $(".remove", li).hidden = legs.length <= 2;
-    const hub = $("[name=dest]", li).value;
-    $(".conn-at", li).innerHTML = hub ? `${icon("route")}<span>Connecting at <b>${esc(hub)}</b></span>` : `${icon("route")}<span>Your connection</span>`;
+    const r = tryResolve(li);
+    const plus = r ? Math.round((Date.parse(localDate(r.arrUTC, engine.apt(r.dest).tz)) - Date.parse(val(li, "date"))) / 864e5) : 0;
+    const pl = $(".plus", li); pl.hidden = !plus; pl.textContent = plus > 0 ? `+${plus} day${plus > 1 ? "s" : ""}` : "";
+    const stop = $(".stop", li), nx = li.nextElementSibling;
+    stop.hidden = !nx;
+    if (nx) {
+      const hub = val(li, "dest").toUpperCase();
+      const r2 = tryResolve(nx);
+      const st = $(".stop-time", li);
+      if (r && r2) {
+        const L = (r2.depUTC - r.arrUTC) / 60000;
+        st.className = "stop-time" + (L <= 0 || L > 1440 ? " bad" : L < 45 ? " tight" : "");
+        st.innerHTML = L <= 0 ? `${icon("clock")}<b>Leaves before you land</b><span>check the dates</span>`
+          : L > 1440 ? `${icon("clock")}<b>${Math.round(L / 60)} h</b><span>at ${esc(hub)}: that's a stopover, not a connection</span>`
+          : `${icon("clock")}<b>${fmtDur(L)}</b><span>at ${esc(hub)}</span>`;
+      } else st.innerHTML = `${icon("clock")}<span>${hub ? `Change planes at ${esc(hub)}` : "Change planes"}</span>`;
+    }
   });
   $("#add-leg").innerHTML = `${icon("plus")}<span>Add a flight</span>`;
+  drawHero();
 }
 
-function routeLine(li) {
-  const v = (n) => $(`[name=${n}]`, li).value;
-  const el = $(".leg-route", li);
-  if (v("origin") && v("dest")) {
-    el.innerHTML = `<span class="rt-apt">${esc(v("origin"))}</span><span class="rt-t">${esc(v("dep") || "--:--")}</span>
-      <span class="rt-line">${icon("plane")}</span><span class="rt-apt">${esc(v("dest"))}</span><span class="rt-t">${esc(v("arr") || "--:--")}</span>`;
-    el.classList.add("on");
-  } else { el.innerHTML = ""; el.classList.remove("on"); }
+function setStatus(li, html, cls = "") {
+  const el = $(".leg-status", li);
+  el.className = "leg-status" + (cls ? " " + cls : "");
+  el.innerHTML = html;
 }
 
+const monthName = (ym) => { if (!ym) return ""; const [y, m] = ym.split("_").map(Number); return new Date(Date.UTC(y, m - 1, 1)).toLocaleString("en-US", { month: "long", year: "numeric", timeZone: "UTC" }); };
+const routeTxt = (c) => `${c.origin} → ${c.dest}${c.dep != null ? ` ${hhmmToStr(c.dep)}` : ""}`;
+
+let lookSeq = 0;
 async function lookupLeg(li) {
   await ready;
-  const out = $(".lookup", li);
-  out.textContent = "";
-  const p = parseCode($("[name=code]", li).value);
-  if (!p) { if ($("[name=code]", li).value.trim()) out.textContent = "Use the airline code and number, like UA 1234."; return; }
-  const { carrier: c, number: n } = p;
-  const legs = await engine.lookup(c, n);
-  if (!legs.length) {
-    out.innerHTML = c === "NK" ? "Spirit Airlines stopped flying in May 2026." : `${icon("globe")} Not in the US schedule. Add the route and times from your booking.`;
-    showDetail(li, true);
+  const p = parseCode(val(li, "code"));
+  if (!p) return;
+  const seq = ++lookSeq;
+  li.dataset.seq = seq;
+  if (DEFUNCT[p.carrier]) { setStatus(li, `${icon("cancel")}${DEFUNCT[p.carrier]}`, "warn"); return; }
+  setStatus(li, `<span class="spin"></span>Looking up ${p.carrier} ${p.number}…`);
+  const origin = originOf(li) || null;
+  const fixedDest = ["user", "paste"].includes(li.dataset.destSrc) ? val(li, "dest").toUpperCase() || null : null;
+  const res = await engine.findFlight(p.carrier, p.number, { date: val(li, "date") || null, origin, dest: fixedDest });
+  if (li.dataset.seq !== String(seq)) return; // a newer lookup for this card is running
+  li.dataset.found = res.status;
+  const fill = (c, how) => {
+    if (!originOf(li) && !li.previousElementSibling) $("[name=start]").value = c.origin;
+    if (!fixedDest) { $("[name=dest]", li).value = c.dest; li.dataset.destSrc = "lookup"; }
+    const userTimes = li.dataset.times === "user" || li.dataset.times === "paste";
+    if (!userTimes) {
+      $("[name=dep]", li).value = hhmmToStr(c.dep);
+      $("[name=arr]", li).value = hhmmToStr(c.arr);
+      li.dataset.times = c.dep != null ? "schedule" : "";
+      delete li.dataset.confirmed;
+    }
+    const nx = li.nextElementSibling;
+    if (nx && (!val(nx, "date") || nx.dataset.dateAuto)) { refresh(); $("[name=date]", nx).value = nextDate(li); nx.dataset.dateAuto = "1"; }
+    refresh();
+    showFound(li, c, how, res);
+    relookNext(li);
+  };
+  if (res.status === "match" || res.status === "check") return fill(res.cands[0], res.status);
+  if (res.status === "pick") {
+    setStatus(li, `<span>${p.carrier} ${p.number} flies more than one route${origin ? ` from ${esc(origin)}` : ""}. Which is yours?</span><span class="picks"></span>`, "ask");
+    for (const c of res.cands.slice(0, 5)) {
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "pick"; b.textContent = routeTxt(c);
+      b.addEventListener("click", () => fill(c, "picked"));
+      $(".picks", li).appendChild(b);
+    }
     return;
   }
-  const prev = li.previousElementSibling;
-  const want = prev ? $("[name=dest]", prev).value : $("[name=origin]", li).value;
-  const fill = (g) => {
-    $("[name=origin]", li).value = g.origin; $("[name=dest]", li).value = g.dest;
-    $("[name=dep]", li).value = hhmmToStr(g.dep); $("[name=arr]", li).value = hhmmToStr(g.arr);
-    li.dataset.block = g.block ?? "";
-    const nx = li.nextElementSibling;
-    if (nx) {
-      const o = $("[name=origin]", nx);
-      if (!o.value || o.value === want) o.value = g.dest;
-      if (g.arr < g.dep && $("[name=date]", nx).value === $("[name=date]", li).value) {
-        const d = new Date($("[name=date]", li).value + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + 1);
-        $("[name=date]", nx).value = d.toISOString().slice(0, 10);
-      }
-    }
-    out.innerHTML = "";
-    showDetail(li, false);
-    routeLine(li); renumber(); drawHero();
-  };
-  const match = legs.filter((g) => !want || g.origin === want);
-  if (match.length === 1 || (!want && legs.length === 1)) { fill(match[0] || legs[0]); return; }
-  const list = match.length ? match : legs;
-  out.innerHTML = match.length ? `${c} ${n} flies several routes. Pick one: ` : `${c} ${n} doesn't leave ${esc(want)} in the latest schedule. Its routes: `;
-  for (const g of list.slice(0, 6)) {
-    const b = document.createElement("button");
-    b.type = "button"; b.className = "pick"; b.textContent = `${g.origin}–${g.dest} ${hhmmToStr(g.dep)}`;
-    b.addEventListener("click", () => fill(g));
-    out.appendChild(b);
+  // nothing usable
+  if (fixedDest && origin) {
+    const haveTimes = val(li, "dep") && val(li, "arr");
+    setStatus(li, haveTimes ? `${icon("check")}<span>Using your route and times.</span>` : `${icon("route")}<span>${p.carrier} ${p.number} ${esc(origin)} → ${esc(fixedDest)} isn't in our schedules. Add the times from your booking.</span>`, haveTimes ? "ok" : "ask");
+    if (!haveTimes) focusIfIdle($("[name=dep]", li), li);
+    refresh(); relookNext(li);
+    return;
   }
+  const known = await engine.callsignsFor(p.carrier) || await engine.flightsFor(p.carrier);
+  setStatus(li, origin
+    ? `${icon("route")}<span>${known ? `We can't find ${p.carrier} ${p.number} leaving ${esc(origin)}.` : `We don't have routes for ${p.carrier}.`} Add where it goes and the times from your booking.</span>`
+    : `${icon("route")}<span>Add where you're starting from, then we can look it up.</span>`, "ask");
+  focusIfIdle(origin ? $("[name=dest]", li) : $("[name=start]"), li);
+}
+
+/** Move the cursor only if the traveller isn't typing somewhere else. */
+function focusIfIdle(el, li) {
+  const a = document.activeElement;
+  if (!a || a === document.body || li.contains(a)) el.focus();
+}
+
+function showFound(li, c, how, res) {
+  const times = li.dataset.times;
+  const sched = monthName(res.schedMonth);
+  let msg;
+  if (times === "paste" || times === "user") msg = `${icon("check")}<span>Using your times.</span>`;
+  else if (c.dep == null) {
+    msg = `${icon("route")}<span>Usual route from flight-tracking data. Add the times from your booking.</span>`;
+    setStatus(li, msg, "ask");
+    if (!val(li, "dep")) focusIfIdle($("[name=dep]", li), li);
+    return;
+  } else if (res.stale || how !== "match") {
+    msg = `${icon("clock")}<span>Times from the ${sched} schedule. Airlines change them, so check your booking.</span><button type="button" class="pick ok">They match</button>`;
+  } else msg = `${icon("check")}<span>Matches the ${sched} schedule.</span>`;
+  setStatus(li, msg, times === "schedule" && !li.dataset.confirmed ? "check" : "ok");
+  const ok = $(".ok", li);
+  ok?.addEventListener("click", () => { li.dataset.confirmed = "1"; setStatus(li, `${icon("check")}<span>Times confirmed.</span>`, "ok"); });
 }
 
 function readTrip() {
-  const legs = $$("#legs .leg").map((li, i) => {
-    const v = (n) => $(`[name=${n}]`, li).value.trim();
-    const p = parseCode(v("code"));
-    if (!p) throw new Error(`Flight ${i + 1}: add the flight number, like UA 1234.`);
-    return { li, ...p, date: v("date"), origin: v("origin").toUpperCase(), dest: v("dest").toUpperCase(), dep: v("dep"), arr: v("arr"),
-             block: li.dataset.block ? Number(li.dataset.block) : null,
-             seat: segVal(li, "seat"), gates: segVal(li, "gates"), bags: segVal(li, "bags"), tickets: segVal(li, "tickets") };
+  const start = startCode();
+  if (!start) { $("[name=start]").focus(); throw new Error("Add the airport you're starting from."); }
+  const legs = legsEl().map((li, i) => {
+    const p = parseCode(val(li, "code"));
+    const leg = { li, ...(p || { carrier: null, number: null }), date: val(li, "date"), origin: originOf(li), dest: val(li, "dest").toUpperCase(),
+      dep: val(li, "dep"), arr: val(li, "arr"), unconfirmed: li.dataset.times === "schedule" && !li.dataset.confirmed,
+      seat: segVal(li, "seat"), gates: segVal(li, "gates"), bags: segVal(li, "bags"), tickets: segVal(li, "tickets") };
+    const n = `Flight ${i + 1}`;
+    if (!p) { $("[name=code]", li).focus(); throw new Error(`${n}: add the flight number, like UA 1234.`); }
+    if (!leg.date) { $("[name=date]", li).focus(); throw new Error(`${n}: add the date.`); }
+    if (!leg.dest) { $("[name=dest]", li).focus(); throw new Error(`${n}: add where it lands.`); }
+    if (!leg.dep || !leg.arr) { $(`[name=${leg.dep ? "arr" : "dep"}]`, li).focus(); throw new Error(`${n}: add the departure and arrival times from your booking.`); }
+    if (!engine.apt(leg.origin)?.tz) throw new Error(`${n}: we don't recognise the airport code ${leg.origin}.`);
+    if (!engine.apt(leg.dest)?.tz) throw new Error(`${n}: we don't recognise the airport code ${leg.dest}.`);
+    return leg;
   });
   const f = $("#trip");
   const who = Object.fromEntries(YOU.map(([k]) => [k, f[k].checked]));
@@ -157,39 +286,67 @@ function readTrip() {
 }
 
 function resolveTimes(leg, i) {
-  const o = engine.apt(leg.origin), d = engine.apt(leg.dest);
-  if (!leg.origin || !leg.dest || !leg.dep || !leg.arr) { showDetail(leg.li, true); throw new Error(`Flight ${i + 1}: add the route and times.`); }
-  if (!o?.tz) throw new Error(`Flight ${i + 1}: we don't recognise the airport code ${leg.origin}.`);
-  if (!d?.tz) throw new Error(`Flight ${i + 1}: we don't recognise the airport code ${leg.dest}.`);
-  if (!leg.date) throw new Error(`Flight ${i + 1}: add the date.`);
-  const depUTC = localToUTC(leg.date, leg.dep, o.tz);
-  let arrUTC = localToUTC(leg.date, leg.arr, d.tz);
-  while (arrUTC <= depUTC) arrUTC = new Date(arrUTC.getTime() + 864e5);
-  const block = (arrUTC - depUTC) / 60000;
-  if (block > 22 * 60) throw new Error(`Flight ${i + 1}: those times give a ${Math.round(block / 60)}-hour flight. Check the date and times.`);
-  return { ...leg, depUTC, arrUTC, block };
+  const r = tryResolve(leg.li);
+  if (r.block > 22 * 60) throw new Error(`Flight ${i + 1}: those times give a ${Math.round(r.block / 60)}-hour flight. Check the date and times.`);
+  return { ...leg, ...r };
+}
+
+// ------------------------------------------------------------------ paste from a booking
+function openPaste(open) {
+  $("#paste").hidden = !open;
+  $("#paste-open").setAttribute("aria-expanded", open);
+  if (open) $("#paste-text").focus();
+}
+
+async function applyPaste() {
+  await ready;
+  const msg = $("#paste-msg");
+  const airlines = await engine.airlineIndex();
+  const legs = parseBooking($("#paste-text").value, { isAirport: (c) => !!engine.apt(c)?.tz, isAirline: (c) => c in airlines || !!CARRIER_NAMES[c] });
+  if (!legs.length) { msg.textContent = "We couldn't find any flight numbers in that text. Try copying the part with the flight details."; return; }
+  $("#legs").innerHTML = "";
+  if (legs[0].origin) $("[name=start]").value = legs[0].origin;
+  for (const l of legs) {
+    const li = addLeg({ code: `${l.carrier} ${l.number}`, date: l.date || "", dest: l.dest || "", dep: l.dep || "", arr: l.arr || "" });
+    if (l.dest) li.dataset.destSrc = "paste";
+    if (l.dep && l.arr) { li.dataset.times = "paste"; li.dataset.confirmed = "1"; }
+    if (l.date) delete li.dataset.dateAuto;
+  }
+  if (legs.length === 1) addLeg();
+  refresh();
+  const missing = legs.filter((l) => !(l.dest && l.dep && l.arr && l.date)).length;
+  // look up anything the text didn't say; pasted times are kept
+  for (const li of legsEl()) if (parseCode(val(li, "code"))) {
+    if (li.dataset.times === "paste" && val(li, "dest")) setStatus(li, `${icon("check")}<span>From your booking.</span>`, "ok");
+    else await lookupLeg(li);
+  }
+  msg.textContent = `Found ${legs.length} flight${legs.length > 1 ? "s" : ""}.${missing ? " Fill in anything still blank below." : " Check them below."}`;
+  openPaste(false);
+  $("#paste-text").value = "";
 }
 
 // ------------------------------------------------------------------ hero map
 function drawHero() {
   if (!heroMap || !engine.airports) return;
-  const legs = $$("#legs .leg").map((li) => [$("[name=origin]", li).value, $("[name=dest]", li).value]).filter(([o, d]) => engine.apt(o)?.lat && engine.apt(d)?.lat);
-  const sample = !legs.length;
-  const path = sample ? [["SEA", "ORD"], ["ORD", "BOS"]] : legs;
+  const codes = [startCode(), ...legsEl().map((li) => val(li, "dest").toUpperCase())].filter((c) => engine.apt(c)?.lat != null);
+  const path = [];
+  for (let i = 1; i < codes.length; i++) if (codes[i] !== codes[i - 1]) path.push([codes[i - 1], codes[i]]);
+  const sample = !path.length;
+  const P = sample ? [["SEA", "ORD"], ["ORD", "BOS"]] : path;
   const g = (c) => [engine.apt(c).lon, engine.apt(c).lat];
-  heroMap.setArcs(path.map(([o, d]) => ({ from: g(o), to: g(d), color: sample ? "#9AA3AD" : C.ink, width: 2.5, opacity: 1 })));
-  const codes = [...new Set(path.flat())];
-  const ends = (i) => i === 0 || i === codes.length - 1;
-  heroMap.setDots(codes.map((c, i) => ({ code: c, lon: g(c)[0], lat: g(c)[1], r: ends(i) ? 5 : 7, fill: ends(i) ? C.ink : C.sign, cls: ends(i) ? "" : "here" })));
+  heroMap.setArcs(P.map(([o, d]) => ({ from: g(o), to: g(d), color: sample ? "#9AA3AD" : C.ink, width: 2.5, opacity: 1 })));
+  const all = [...new Set(P.flat())];
+  const ends = (i) => i === 0 || i === all.length - 1;
+  heroMap.setDots(all.map((c, i) => ({ code: c, lon: g(c)[0], lat: g(c)[1], r: ends(i) ? 5 : 7, fill: ends(i) ? C.ink : C.sign, cls: ends(i) ? "" : "here" })));
   // airports close together (FRA and MUC, say) get their labels pushed apart
   const placed = [];
-  heroMap.setLabels(codes.map((c) => {
+  heroMap.setLabels(all.map((c) => {
     const [lon, lat] = g(c);
     const near = placed.filter(([x, y]) => Math.hypot(x - lon, y - lat) < 6).length;
     placed.push([lon, lat]);
     return { lon, lat, text: c, size: 15, dx: near % 2 ? -10 : 10, anchor: near % 2 ? "end" : null, dy: near ? 4 + 16 * Math.ceil(near / 2) : 4 };
   }));
-  heroMap.view(boundsFor(heroMap.world, codes.map(g), 0.35), !reducedMotion());
+  heroMap.view(boundsFor(heroMap.world, all.map(g), 0.35), !reducedMotion());
 }
 
 // ------------------------------------------------------------------ scoring
@@ -207,7 +364,6 @@ async function run(e) {
     const results = [];
     for (let i = 0; i < R.length - 1; i++) {
       const I = R[i], O = R[i + 1];
-      if (I.dest !== O.origin) throw new Error(`Flight ${i + 2} leaves from ${O.origin}, but flight ${i + 1} lands at ${I.dest}. Connections between different airports aren't supported.`);
       const L = (O.depUTC - I.arrUTC) / 60000;
       if (L <= 0) {
         const arrDate = localDate(I.arrUTC, engine.apt(I.dest).tz);
@@ -241,6 +397,8 @@ function render(results) {
   }
   for (const { I, O, r } of results) {
     const el = renderConn(I, O, r);
+    const unc = [I, O].filter((x) => x.unconfirmed).map((x) => `${x.carrier} ${x.number}`);
+    if (unc.length) $(".sign", el).insertAdjacentHTML("afterend", `<p class="alert">${icon("clock")} ${unc.join(" and ")}: times are from an old schedule and haven't been checked against your booking. A different time changes this number.</p>`);
     root.appendChild(el);
     el._draw();
   }
@@ -373,13 +531,27 @@ addEventListener("resize", () => { clearTimeout(resizeT); resizeT = setTimeout((
 async function boot() {
   $("#you").innerHTML = YOU.map(([k, ic, l]) => `<label class="chip"><input type="checkbox" name="${k}">${icon(ic)}<span>${l}</span></label>`).join("");
   $("#empty").innerHTML = `<div class="empty-art">${icon("plane")}<span class="dash"></span>${icon("clock")}<span class="dash"></span>${icon("plane")}</div><p>Your odds land here.</p>`;
+  $("#paste-open").innerHTML = `${icon("ticket")}<span>Paste from your booking</span>`;
   addLeg(); addLeg();
-  $("#add-leg").addEventListener("click", () => addLeg());
+  const start = $("[name=start]");
+  start.addEventListener("input", () => {
+    start.value = start.value.toUpperCase().replace(/[^A-Z]/g, "");
+    if (start.value.length === 3) { refresh(); const li = legsEl()[0]; if (li && parseCode(val(li, "code"))) lookupLeg(li); }
+  });
+  start.addEventListener("change", refresh);
+  $("#add-leg").addEventListener("click", () => addLeg({}, { focus: true }));
   $("#trip").addEventListener("submit", run);
   $("#example").addEventListener("click", loadExample);
+  $("#paste-open").addEventListener("click", () => openPaste($("#paste").hidden));
+  $("#paste-cancel").addEventListener("click", () => openPaste(false));
+  $("#paste-go").addEventListener("click", applyPaste);
   ready = Promise.all([engine.load("."), fetch("data/world.json").then((r) => r.json())]).then(([, world]) => {
     heroMap = new WorldMap($("#hero-map"), world, { interactive: false });
-    drawHero();
+    // airport suggestions: code with city, busiest first
+    const A = Object.entries(engine.airports).filter(([, a]) => a.tz);
+    A.sort((a, b) => (b[1].dep_n || 0) - (a[1].dep_n || 0) || (b[1].intl ? 1 : 0) - (a[1].intl ? 1 : 0));
+    $("#apt-list").innerHTML = A.map(([c, a]) => `<option value="${c}">${esc(a.city || a.name || "")}</option>`).join("");
+    refresh();
     const m = engine.meta;
     const fmt = (s) => new Date(s.replace("_", "-") + "-01T00:00:00Z").toLocaleString("en-US", { month: "short", year: "numeric", timeZone: "UTC" });
     const wxT = engine.wx?.generated ? new Date(engine.wx.generated).toLocaleString([], { hour: "numeric", minute: "2-digit", month: "short", day: "numeric" }) : null;
@@ -392,9 +564,14 @@ async function loadExample() {
   const ex = engine.meta.example;
   if (!ex) return;
   $("#legs").innerHTML = "";
+  $("[name=start]").value = ex[0].origin;
   const d = new Date(Date.now() + 864e5 * 10).toISOString().slice(0, 10);
-  for (const leg of ex) addLeg({ code: `${leg.carrier} ${leg.number}`, origin: leg.origin, dest: leg.dest, dep: leg.dep, arr: leg.arr, date: d });
-  renumber(); drawHero();
+  for (const leg of ex) {
+    const li = addLeg({ code: `${leg.carrier} ${leg.number}`, dest: leg.dest, dep: leg.dep, arr: leg.arr, date: d });
+    li.dataset.times = "user"; li.dataset.confirmed = "1";
+    setStatus(li, `${icon("check")}<span>Example flight from the latest schedule.</span>`, "ok");
+  }
+  refresh();
 }
 
 boot();

@@ -113,6 +113,10 @@ def main():
     typ = g.agg(crs_dep=("crs_dep", lambda s: int(s.mode().iloc[0])), crs_arr=("crs_arr", lambda s: int(s.mode().iloc[0])),
                 block=("crs_elapsed", "median"), dist=("distance", "first"), days=("date", "nunique"),
                 op=("op", lambda s: s.mode().iloc[0])).reset_index()
+    # weekdays flown (bit 0 = Monday) so a lookup can prefer the route flown on the traveller's weekday
+    sch["dowbit"] = 2 ** pd.to_datetime(sch["date"]).dt.dayofweek.astype("int64")
+    dow = sch.drop_duplicates(["mkt", "mkt_fl", "origin", "dest", "dowbit"]).groupby(["mkt", "mkt_fl", "origin", "dest"])["dowbit"].sum()
+    typ = typ.merge(dow.rename("dow").reset_index(), on=["mkt", "mkt_fl", "origin", "dest"], how="left")
     fl = fl.merge(typ, on=["mkt", "mkt_fl", "origin", "dest"], how="outer")
 
     by_mkt = {}
@@ -121,10 +125,11 @@ def main():
         by_mkt.setdefault(r.mkt, {})[k] = [R4(r.n), R4(r.a15), R4(r.a60), R4(r.amean), R4(r.cx), R4(r.d15), R4(r.dmean),
                                            R4(r.dearly), None if pd.isna(r.crs_dep) else int(r.crs_dep),
                                            None if pd.isna(r.crs_arr) else int(r.crs_arr), R4(r.block), R4(r.dist),
-                                           None if pd.isna(r.days) else int(r.days), None if pd.isna(r.op) else r.op]
+                                           None if pd.isna(r.days) else int(r.days), None if pd.isna(r.op) else r.op,
+                                           None if pd.isna(r.dow) else int(r.dow)]
     for m, d in by_mkt.items():
         json.dump({"fields": ["n", "a15", "a60", "amean", "cx", "d15", "dmean", "dearly", "crs_dep", "crs_arr",
-                              "block", "dist", "days", "op"], "rows": d},
+                              "block", "dist", "days", "op", "dow"], "month": os.path.basename(last)[4:11], "rows": d},
                   open(os.path.join(args.web, "data", "flights", f"{m}.json"), "w"), separators=(",", ":"))
 
     # routes: stats + list of departure times (local hhmm) operating on >= 25% of days last month
@@ -160,6 +165,25 @@ def main():
         if c in intl["airports"]:
             e["intl"] = intl["airports"][c]
         apts[c] = e
+    # every other airport a worldwide flight-number route can name: metadata + region for the regional estimate
+    cr = intl.get("country_region", {})
+    cs_dir = os.path.join(args.web, "data", "callsigns")
+    world = set()
+    for f in glob.glob(os.path.join(cs_dir, "*.json")):
+        if not f.endswith("index.json"):
+            for r in json.load(open(f))["r"].values():
+                world.update(r.split("-"))
+    for c in sorted(world - set(apts)):
+        info = db.get(c)
+        if not info or not info.get("tz"):
+            continue
+        apts[c] = {"name": info.get("name"), "city": info.get("city"), "country": info.get("country"), "tz": info.get("tz"),
+                   "lat": R4(info.get("lat")), "lon": R4(info.get("lon")), "icao": info.get("icao")}
+        if info.get("country") not in ("US", "PR", "VI", "GU", "AS", "MP"):
+            apts[c]["region"] = cr.get(info.get("country"), "AF")
+    for c, e in apts.items():
+        if "region" not in e and e.get("country") and e["country"] not in ("US", "PR", "VI", "GU", "AS", "MP") and "intl" not in e:
+            e["region"] = cr.get(e["country"], "AF")
     json.dump(apts, open(os.path.join(args.web, "data", "airports.json"), "w"), separators=(",", ":"))
 
     carriers = {r.mkt: {"a15": R4(r.a15), "d15": R4(r.d15), "cx": R4(r.cx), "n": int(r.n)} for r in mn.itertuples()}

@@ -47,6 +47,13 @@ jobs:
         if: steps.check.outputs.ready == 'true'
         continue-on-error: true
         run: python pipeline/fetch_live.py web
+      - name: Refresh flight-number routes (community flight-tracking data, updated daily)
+        if: steps.check.outputs.ready == 'true'
+        continue-on-error: true
+        run: |
+          pip install -q airportsdata==20261207
+          git clone -q --depth 1 https://github.com/vradarserver/standing-data /tmp/sd
+          python pipeline/export_callsign_routes.py /tmp/sd web "$(git -C /tmp/sd log -1 --format=%cs)"
       - uses: actions/configure-pages@v5
         if: steps.check.outputs.ready == 'true'
       - uses: actions/upload-pages-artifact@v3

@@ -103,6 +103,8 @@ jobs:
         working-directory: pipeline
         run: |
           cp ../web/data/meta.json /tmp/meta_prev.json 2>/dev/null || true
+          git clone -q --depth 1 https://github.com/vradarserver/standing-data /tmp/sd
+          python export_callsign_routes.py /tmp/sd ../web "$(git -C /tmp/sd log -1 --format=%cs)"
           python export_web.py ../models ../out ../raw ../web
           python -u airport_stats.py ../raw ../wx/wx_hourly.parquet ../out ../models ../web
           python test_parity.py ../models ../out ../web
@@ -110,6 +112,7 @@ jobs:
             (cd ../web && python -m http.server 8765 >/dev/null 2>&1 &) ; sleep 2
             node test_scenarios.mjs http://localhost:8765
           fi
+          node test_booking.mjs
 
       - name: Quality gate
         working-directory: pipeline
@@ -129,7 +132,7 @@ jobs:
           cp models/report.json docs/backtest_report.json
           git config user.name "layover-risk bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add web/model web/data/*.json web/data/flights docs/backtest_report.json
+          git add web/model web/data/*.json web/data/flights web/data/callsigns docs/backtest_report.json
           if git diff --cached --quiet; then echo "deployed=false" >> "$GITHUB_OUTPUT"; exit 0; fi
           git commit -m "Update model with BTS data through $END"
           git push origin HEAD:main
