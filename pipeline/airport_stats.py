@@ -176,13 +176,23 @@ def main():
         out_airports[c] = e
 
     intl = json.load(open(os.path.join(os.path.dirname(__file__), "intl_data.json")))
-    for c, i in intl["airports"].items():
+    mp = os.path.join(os.path.dirname(__file__), "intl_measured.json")
+    meas = json.load(open(mp))["airports"] if os.path.exists(mp) else {}
+    cr = intl.get("country_region", {})
+    # curated hubs (transfer rules) plus every airport with measured or EUROCONTROL-based punctuality
+    for c in list(intl["airports"]) + [c for c in meas if c not in intl["airports"]]:
+        i = intl["airports"].get(c, {})
         info = db.get(c, {})
         if c in out_airports or not info.get("lat"):
             continue
+        ms = meas.get(c)
+        a15, d15, src = (ms["a15"], ms["d15"], ms["src"]) if ms else (i["a15"], i["d15"], i["src"])
         out_airports[c] = {"name": info.get("name"), "city": info.get("city"), "country": info.get("country"),
                            "lat": R(info["lat"]), "lon": R(info["lon"]), "us": 0,
-                           "arr_ot": R(1 - i["a15"]), "dep_ot": R(1 - i["d15"]), "src": i["src"], "region": i["region"],
+                           "arr_ot": R(1 - a15), "dep_ot": R(1 - d15), "src": src,
+                           "region": i.get("region") or cr.get(info.get("country"), "AF"),
+                           "ot_m": [None if v is None else R(1 - v) for v in ms["a15_m"]] if ms else None,
+                           "n_meas": ms.get("n") if ms else None, "curated": bool(i),
                            "xsec": i.get("xsec"), "pp": i.get("pp"), "walk": i.get("walk"), "term": i.get("term"),
                            "precl": i.get("precl", False), "note": i.get("note")}
 
@@ -193,7 +203,9 @@ def main():
         s = frame[col].dropna().astype(float).sort_values(ascending=asc).head(k)
         return [[c, R(v)] for c, v in s.items()]
     wxs = pd.DataFrame({c: e["wx"] for c, e in out_airports.items() if e.get("wx") and e["us"] and e["n_dep"] >= MAJOR_DEP}).T
-    eu = pd.DataFrame({c: e for c, e in out_airports.items() if not e["us"] and e.get("src") == "aci2025"}).T
+    # Europe boards rank measured figures only (published ACI levels and UK CAA), never the estimates
+    eu = pd.DataFrame({c: e for c, e in out_airports.items() if not e["us"] and (e.get("src") == "aci2025"
+                       or (e.get("src") == "ukcaa" and (e.get("n_meas") or 0) >= 30000))}).T
     boards = {
         "most_punctual": board(major, "arr_ot", False), "least_punctual": board(major, "arr_ot", True),
         "easiest_connect": board(major.dropna(subset=["conn"]), "conn", True),

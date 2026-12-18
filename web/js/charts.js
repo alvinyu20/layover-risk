@@ -79,17 +79,23 @@ export function strip(host, values, highlight, { fmt = (v) => pct(v), lowerIsBet
 }
 
 /** 12 small monthly bars. */
-export function monthBars(host, values, { color = C.route, unit = "h" } = {}) {
-  const w = W(host, 200, 360), h = 70, bw = (w - 4) / 12;
-  const mx = Math.max(1, ...values);
+export function monthBars(host, values, { color = C.route, unit = "h", fmt = null, label = null } = {}) {
+  const top = label ? 16 : 0;
+  const w = W(host, 200, 360), h = 70 + top, bw = (w - 4) / 12;
+  const raw = values;
+  values = values.map((v) => v ?? 0);
+  const mx = Math.max(1e-9, ...values);
+  const real = raw.map((v, i) => [v, i]).filter(([v]) => v != null);
+  const hi = real.length ? real.reduce((a, b) => (b[0] > a[0] ? b : a))[1] : -1, lo = real.length ? real.reduce((a, b) => (b[0] < a[0] ? b : a))[1] : -1;
   const M = "JFMAMJJASOND";
   host.innerHTML = `<svg viewBox="0 0 ${w} ${h}" class="mbars" role="img">${values.map((v, i) => {
-    const bh = Math.max(1, (v / mx) * (h - 18));
-    return `<rect data-i="${i}" x="${2 + i * bw + 1}" y="${h - 14 - bh}" width="${bw - 2}" height="${bh}" rx="2" fill="${color}"/><text x="${2 + i * bw + bw / 2}" y="${h - 2}" text-anchor="middle" class="axislbl">${M[i]}</text>`;
+    const bh = Math.max(1, (v / mx) * (h - 18 - top));
+    const lab = label && (i === hi || i === lo) ? `<text x="${2 + i * bw + bw / 2}" y="${h - 18 - bh}" text-anchor="middle" class="axislbl strong">${label(raw[i])}</text>` : "";
+    return `<rect data-i="${i}" x="${2 + i * bw + 1}" y="${h - 14 - bh}" width="${bw - 2}" height="${bh}" rx="2" fill="${color}"/>${lab}<text x="${2 + i * bw + bw / 2}" y="${h - 2}" text-anchor="middle" class="axislbl">${M[i]}</text>`;
   }).join("")}</svg>`;
   const names = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   for (const r of host.querySelectorAll("rect")) {
-    r.addEventListener("pointermove", (e) => tip(`<b>${names[+r.dataset.i]}</b><br>${values[+r.dataset.i]} ${unit} per year`, e.clientX, e.clientY));
+    r.addEventListener("pointermove", (e) => { const v = raw[+r.dataset.i]; tip(`<b>${names[+r.dataset.i]}</b><br>${v == null ? "no data" : fmt ? fmt(v) : `${v} ${unit} per year`}`, e.clientX, e.clientY); });
     r.addEventListener("pointerleave", () => tip(null));
   }
 }

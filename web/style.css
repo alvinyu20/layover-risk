@@ -449,3 +449,4 @@ a.fact:hover .fact-code { text-decoration: underline; text-decoration-thickness:
   .legend .wide { display: none; }
   .legend .lg-size { margin-left: 0; }
 }
+.mbar-wide { max-width: 34rem; }

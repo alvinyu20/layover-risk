@@ -25,7 +25,7 @@ const dots = Object.entries(A).map(([code, a]) => ({
   code, lon: a.lon, lat: a.lat, title: `${code} ${place(a)}`,
   r: a.us ? Math.max(2.4, Math.min(9, Math.sqrt(a.n_dep / 365) / 2.2)) : 4.5,
   fill: divColor((a.us ? usAvg : intlAvg) - a.arr_ot, 0.03),
-  ring: !a.us && a.src === "est",
+  ring: !a.us && (a.src === "est" || a.src === "euro"),
 })).sort((a, b) => b.r - a.r);
 map.setDots(dots);
 // anchor labels: the busiest hubs

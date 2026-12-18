@@ -55,7 +55,8 @@ if (!a) {
   m.setDots([...near, ...dests.map(({ r, g }) => ({ code: r[0], lon: g[0], lat: g[1], r: 3.5, fill: "#5F6B79" })),
     { code, lon: a.lon, lat: a.lat, r: 8, fill: C.sign, cls: "here" }]);
   m.setLabels([{ lon: a.lon, lat: a.lat, text: code, size: 16, dx: 11 }, ...dests.slice(0, 8).map(({ r, g }) => ({ lon: g[0], lat: g[1], text: r[0], size: 12, cls: "maplabel small" })),
-    ...near.map((n) => ({ lon: n.lon, lat: n.lat, text: n.code, size: 11, cls: "maplabel small" }))]);
+    ...spaced(near.filter((n) => { const x = A[n.code]; return x.curated || (x.n_dep || 0) >= 20000 || (x.n_meas || 0) >= 30000; }), [a.lon, a.lat])
+      .map((n) => ({ lon: n.lon, lat: n.lat, text: n.code, size: 11, cls: "maplabel small" }))]);
   const pts = [[a.lon, a.lat], ...dests.map((x) => x.g)];
   m.view(dests.length ? boundsFor(world, pts, 0.1) : boundsFor(world, [[a.lon - 25, a.lat - 12], [a.lon + 25, a.lat + 12]]), false);
   if (dests.length) $("#amap-key").innerHTML = `${icon("route")} top ${dests.length} routes &nbsp; <span class="lg">${["#1F5FA8", "#7FA3D1", "#9AA3AD", "#D488AE", "#B4236C"].map((c) => `<i style="background:${c}"></i>`).join("")}</span> more → less on time`;
@@ -75,7 +76,8 @@ if (!a) {
       strip(el, vals, code, { fmt: o.min ? (v) => `${v}m` : (v) => pct(v, o.d || 0), lowerIsBetter: !!o.lower, better: o.better, worse: o.worse });
     }
   } else {
-    const src = { aci2025: "ACI Europe 2025", cirium2025: "Cirium 2025", est: "regional estimate" }[a.src] || a.src;
+    const src = { aci2025: "ACI Europe 2025", cirium2025: "Cirium 2025", est: "regional estimate", ukcaa: "UK CAA, measured",
+      euro: "estimated from EUROCONTROL", anac: "ANAC Brazil, measured" }[a.src] || a.src;
     $("#tiles").innerHTML = tile("clock", "arrivals on time", pct(a.arr_ot)) + tile("plane", "departures on time", pct(a.dep_ot)) +
       `<div class="tile src">${icon("layers")}<span class="tile-l">source</span><span class="tile-v small">${esc(src)}</span></div>`;
   }
@@ -113,14 +115,31 @@ if (!a) {
     } else $("#wxyear").innerHTML = `<p class="hint">No weather history for this airport.</p>`;
     $("#carriers").innerHTML = (a.carriers || []).map(([m, sh]) => `<li><span class="al-name">${esc(CARRIER_NAMES[m] || m)}</span><span class="bar"><i style="width:${(sh * 100).toFixed(0)}%;background:${C.route}"></i></span><span class="v">${pct(sh)}</span></li>`).join("");
   } else {
+    const walkR = a.walk || [6, 12, 22];
     const steps = [["plane", "off the plane", [3, 9, 20]], a.pp && ["passport", "passport check", a.pp], a.xsec && a.xsec !== "none" && ["shield", a.xsec === "all" ? "transfer security" : "security*", [6, 12, 30]],
-      ["walk", "to the gate", a.walk], a.term && ["terminal", "terminal change", a.term], a.precl && ["passport", "US preclearance", [15, 30, 60]], ["door", "boarding closes", [12, 16, 22]]].filter(Boolean);
-    body.innerHTML = `<section><h2>Connecting here</h2><ol class="flow">${steps.map(([ic, l, r], i) =>
+      ["walk", "to the gate", walkR], a.term && ["terminal", "terminal change", a.term], a.precl && ["passport", "US preclearance", [15, 30, 60]], ["door", "boarding closes", [12, 16, 22]]].filter(Boolean);
+    const late = a.ot_m ? a.ot_m.map((v) => (v == null ? null : Math.round((1 - v) * 100))) : null;
+    body.innerHTML = (late ? `<section><h2>${icon("clock")} Late arrivals by month</h2><div class="mbar-wide" id="latem"></div>
+      <p class="hint">${a.src === "euro" ? "Estimated from EUROCONTROL departure-delay data." : a.src === "ukcaa" ? "Measured: every scheduled arrival, UK CAA." : "Published yearly level, shaped by this airport's own monthly EUROCONTROL data."}</p></section>` : "")
+      + `<section><h2>Connecting here</h2><ol class="flow">${steps.map(([ic, l, r], i) =>
       `<li>${icon(ic)}<span class="flow-v">${r ? r[1] : "–"}<small> min</small></span><span class="flow-l">${l}</span>${r ? `<span class="flow-r">${r[0]}–${r[2]}</span>` : ""}</li>`).join("")}</ol>
       ${a.xsec === "intl" ? `<p class="hint">* only when arriving from outside Schengen</p>` : ""}
-      ${a.note ? `<p class="note">${icon("layers")} ${esc(a.note)}</p>` : ""}</section>`;
+      ${a.note ? `<p class="note">${icon("layers")} ${esc(a.note)}</p>` : ""}
+      ${a.curated === false ? `<p class="hint">Typical times: this airport's transfer rules haven't been written up yet.</p>` : ""}</section>`;
+    if (late) monthBars($("#latem"), late, { color: C.miss, fmt: (v) => `${v}% more than 15 min late`, label: (v) => `${v}%` });
   }
   if (live?.metar || live?.taf) body.insertAdjacentHTML("beforeend", `<details class="rawwx"><summary>Raw METAR and TAF</summary><div class="raw">${esc(live.metar || "")}\n\n${esc(live.taf || "")}</div></details>`);
+}
+
+/** Keep labels apart: drop any within ~2.5 degrees of one already placed (busiest first). */
+function spaced(list, first) {
+  const placed = [first], out = [];
+  const busy = (n) => (A[n.code].n_dep || A[n.code].n_meas || 0);
+  for (const n of [...list].sort((p, q) => busy(q) - busy(p))) {
+    if (placed.some(([x, y]) => Math.abs(x - n.lon) < 2.6 * Math.max(1, 1 / Math.cos((n.lat * Math.PI) / 180) / 1.6) && Math.abs(y - n.lat) < 1.3)) continue;
+    placed.push([n.lon, n.lat]); out.push(n);
+  }
+  return out;
 }
 
 function connHour(host, hours, vals) {
