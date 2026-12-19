@@ -54,7 +54,8 @@ if (!a) {
     .map(([c, x]) => ({ code: c, lon: x.lon, lat: x.lat, r: 3.5, fill: "#9AA3AD" }));
   m.setDots([...near, ...dests.map(({ r, g }) => ({ code: r[0], lon: g[0], lat: g[1], r: 3.5, fill: "#5F6B79" })),
     { code, lon: a.lon, lat: a.lat, r: 8, fill: C.sign, cls: "here" }]);
-  m.setLabels([{ lon: a.lon, lat: a.lat, text: code, size: 16, dx: 11 }, ...dests.slice(0, 8).map(({ r, g }) => ({ lon: g[0], lat: g[1], text: r[0], size: 12, cls: "maplabel small" })),
+  m.setLabels([{ lon: a.lon, lat: a.lat, text: code, size: 16, dx: 11 }, ...spaced(dests.slice(0, 8).filter(({ r }) => A[r[0]]).map(({ r, g }) => ({ code: r[0], lon: g[0], lat: g[1] })), [a.lon, a.lat])
+      .map((n) => ({ lon: n.lon, lat: n.lat, text: n.code, size: 12, cls: "maplabel small" })),
     ...spaced(near.filter((n) => { const x = A[n.code]; return x.curated || (x.n_dep || 0) >= 20000 || (x.n_meas || 0) >= 30000; }), [a.lon, a.lat])
       .map((n) => ({ lon: n.lon, lat: n.lat, text: n.code, size: 11, cls: "maplabel small" }))]);
   const pts = [[a.lon, a.lat], ...dests.map((x) => x.g)];
@@ -134,9 +135,11 @@ if (!a) {
 /** Keep labels apart: drop any within ~2.5 degrees of one already placed (busiest first). */
 function spaced(list, first) {
   const placed = [first], out = [];
+  // labels keep a fixed size on screen, so a narrow map needs them further apart in degrees
+  const k = Math.min(3.2, Math.max(1, 900 / (document.querySelector("#amap")?.clientWidth || 900)));
   const busy = (n) => (A[n.code].n_dep || A[n.code].n_meas || 0);
   for (const n of [...list].sort((p, q) => busy(q) - busy(p))) {
-    if (placed.some(([x, y]) => Math.abs(x - n.lon) < 2.6 * Math.max(1, 1 / Math.cos((n.lat * Math.PI) / 180) / 1.6) && Math.abs(y - n.lat) < 1.3)) continue;
+    if (placed.some(([x, y]) => Math.abs(x - n.lon) < 2.6 * k * Math.max(1, 1 / Math.cos((n.lat * Math.PI) / 180) / 1.6) && Math.abs(y - n.lat) < 1.3 * k)) continue;
     placed.push([n.lon, n.lat]); out.push(n);
   }
   return out;

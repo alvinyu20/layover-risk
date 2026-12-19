@@ -69,6 +69,20 @@ input, textarea {
   border: 1.5px solid var(--rule); border-radius: 4px; padding: 0.45rem 0.6rem; min-height: 2.75rem; width: 100%;
 }
 input:hover, textarea:hover { border-color: #9AA5B1; }
+/* iOS Safari: date/time fields ignore their width and collapse when empty unless appearance is reset */
+input[type=date], input[type=time] { -webkit-appearance: none; appearance: none; display: block; min-width: 0; min-height: 2.75rem; line-height: 1.6; }
+input::-webkit-date-and-time-value { text-align: left; min-height: 1.6em; }
+.leg-head > *, .leg-route > *, .trip-head > * { min-width: 0; }
+/* empty date/time fields show nothing on iPhone, so draw the hint ourselves (and hide Chrome's own) */
+.f-date, .f-dep, .f-arr { position: relative; }
+.f-date:not(.has-value)::after, .f-dep:not(.has-value)::after, .f-arr:not(.has-value)::after {
+  position: absolute; left: 0.7rem; bottom: 0; line-height: 2.75rem; color: #A9B2BC; pointer-events: none;
+  font-family: var(--cond); font-weight: 600; font-size: 1.15rem; letter-spacing: 0.03em;
+}
+.f-date:not(.has-value)::after { content: "Date"; }
+.f-dep:not(.has-value)::after, .f-arr:not(.has-value)::after { content: "--:--"; }
+.f-date:not(.has-value) input:not(:focus), .f-dep:not(.has-value) input:not(:focus), .f-arr:not(.has-value) input:not(:focus) { color: transparent; }
+.f-date:focus-within::after, .f-dep:focus-within::after, .f-arr:focus-within::after { display: none; }
 input:focus-visible, textarea:focus-visible { outline: 3px solid var(--route); outline-offset: 1px; border-color: var(--route); }
 button { font: inherit; cursor: pointer; }
 
@@ -80,7 +94,7 @@ input[name=start], input[name=dest] {
   font-family: var(--cond); font-weight: 700; font-size: 1.4rem; letter-spacing: 0.03em; text-transform: uppercase; text-align: center; padding: 0.1rem 0.3rem;
 }
 input[name=start]::placeholder, input[name=dest]::placeholder, input[name=code]::placeholder { color: #B3BBC4; font-weight: 600; }
-input[name=dest]::placeholder { letter-spacing: 0.02em; font-size: 1.1rem; }
+input[name=dest]::placeholder { letter-spacing: 0.02em; font-size: 1.1rem; text-transform: none; }
 
 .paste { margin: 0 0 var(--s4) var(--s6); background: var(--white); border-radius: 6px; padding: var(--s4); display: grid; gap: var(--s2); }
 .paste[hidden] { display: none; }
@@ -115,7 +129,7 @@ input[name=code]:hover { border-color: var(--rule); }
 .leg-route .f-dep { grid-column: 1 / 3; grid-row: 2; }
 .leg-route .f-arr { grid-column: 3 / 5; grid-row: 2; }
 .apt-from { font-family: var(--cond); font-weight: 700; font-size: 1.45rem; letter-spacing: 0.06em; text-align: center; line-height: 2.75rem; }
-.apt-from.empty { color: #B3BBC4; font-weight: 600; font-size: 1.1rem; letter-spacing: 0.02em; }
+.apt-from.is-empty { color: #B3BBC4; font-weight: 600; font-size: 1.1rem; letter-spacing: 0.02em; }
 .rt-line { display: flex; align-items: center; height: 2.75rem; color: var(--ink); }
 .rt-line::before { content: ""; flex: 1; border-top: 2px dotted var(--mute); margin-right: 4px; }
 .rt-line .ic { transform: rotate(90deg); }
@@ -286,8 +300,16 @@ input[name=code]:hover { border-color: var(--rule); }
   .leg-head { grid-template-columns: minmax(0, 1fr) auto; }
   .leg-head .f-date { grid-column: 1 / -1; grid-row: 2; }
   .leg-head .remove { grid-column: 2; grid-row: 1; }
-  .leg-route { grid-template-columns: 4rem minmax(0, 1fr) minmax(0, 1fr) 5.4rem; }
+  .leg-route { grid-template-columns: 4.2rem minmax(0, 1fr) minmax(0, 1fr) 6rem; }
+  input[name=start], input[name=dest], .apt-from { letter-spacing: 0.02em; padding-left: 0.15rem; padding-right: 0.15rem; }
+  .f-dep input, .f-arr input { font-size: 1.05rem; padding: 0.45rem 0.5rem; }
+  .f-dep input::-webkit-calendar-picker-indicator, .f-arr input::-webkit-calendar-picker-indicator { display: none; }
+  .leg-head:has(.remove[hidden]) .f-code { grid-column: 1 / -1; }
+  .hero { padding-top: var(--s4); padding-bottom: var(--s3); gap: var(--s3); }
+  .hero h1 { font-size: 2.35rem; margin-bottom: var(--s2); }
+  .hero .lede { font-size: 1rem; margin: 0; }
   .paste, .paste-msg { margin-left: 0; }
+  .paste textarea { font-size: 1rem; }
   .seg { grid-template-columns: 1fr; gap: 0.3rem; }
   .traveller, .leg-actions, #trip > .primary, #trip > .error { margin-left: 0; }
   .drivers li { grid-template-columns: 1.2rem minmax(0, 1fr) 5.5rem 2.7rem; gap: var(--s2); }
@@ -450,3 +472,7 @@ a.fact:hover .fact-code { text-decoration: underline; text-decoration-thickness:
   .legend .lg-size { margin-left: 0; }
 }
 .mbar-wide { max-width: 34rem; }
+.conn:last-child { margin-bottom: 0; }
+.wxnow > span:last-child:not(:only-of-type) { flex: 0 1 auto; }
+.wxnow { flex-wrap: nowrap; align-items: flex-start; }
+.wxnow > .ic { flex: none; }

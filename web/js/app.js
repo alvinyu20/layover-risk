@@ -108,6 +108,7 @@ function addLeg(values = {}, { focus = false } = {}) {
   });
   dest.addEventListener("change", () => { refresh(); relookNext(li); });
   for (const n of ["dep", "arr"]) $(`[name=${n}]`, li).addEventListener("input", () => { li.dataset.confirmed = "1"; li.dataset.times = "user"; refresh(); });
+  for (const n of ["date", "dep", "arr"]) $(`[name=${n}]`, li).addEventListener("blur", () => markValues(li));
   const tog = $(".stop-toggle", li);
   tog.addEventListener("click", () => { const o = $(".stop-opts", li); o.hidden = !o.hidden; tog.setAttribute("aria-expanded", !o.hidden); stopSummary(li); });
   $(".stop-opts", li).addEventListener("change", () => stopSummary(li));
@@ -145,12 +146,18 @@ function tryResolve(li) {
 const fmtDur = (m) => `${m >= 60 ? Math.floor(m / 60) + " h " : ""}${Math.round(m % 60)} min`;
 
 /** Everything derived from the cards: origins, +1 days, layover readouts, remove buttons, hero map. */
+/** Mark date/time fields that hold a value, so CSS can draw a hint in empty ones (iPhone shows none). */
+function markValues(root = document) {
+  for (const el of $$('input[type=date], input[type=time]', root)) el.parentElement.classList.toggle("has-value", !!el.value);
+}
+
 function refresh() {
+  markValues();
   const legs = legsEl();
   legs.forEach((li, i) => {
     const from = originOf(li);
     $(".apt-from", li).textContent = from || "From";
-    $(".apt-from", li).classList.toggle("empty", !from);
+    $(".apt-from", li).classList.toggle("is-empty", !from);
     $(".remove", li).hidden = legs.length <= 2;
     const r = tryResolve(li);
     const plus = r ? Math.round((Date.parse(localDate(r.arrUTC, engine.apt(r.dest).tz)) - Date.parse(val(li, "date"))) / 864e5) : 0;
