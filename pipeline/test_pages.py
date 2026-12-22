@@ -44,6 +44,12 @@ d.set_page_load_timeout(120)
 js = d.execute_script
 
 
+def press(el):
+    # On GitHub's machines the simulator holds a touch down until the next command, on any button, so on the
+    # phone buttons are pressed from inside the page. Real finger taps are therefore not covered.
+    js("arguments[0].click()", el) if kind == "iphone" else el.click()
+
+
 def shot(name):
     if kind == "iphone":       # the whole phone screen, with Safari's own bars
         subprocess.run(["xcrun", "simctl", "io", os.environ.get("SIM_UDID", "booted"), "screenshot", f"{out}/{name}.png"], check=False)
@@ -82,44 +88,6 @@ def fits(page):
 
 print(kind, js("return navigator.userAgent"), js("return [innerWidth, innerHeight, devicePixelRatio]"))
 
-# ---- TEMPORARY: which taps become clicks?
-from selenium.webdriver.common.action_chains import ActionChains
-from selenium.webdriver.common.actions.action_builder import ActionBuilder
-from selenium.webdriver.common.actions.pointer_input import PointerInput
-LOG = """window.__ev = []; if (!window.__l) { window.__l = 1; const t0 = performance.now(); for (const t of ['touchstart', 'touchend', 'touchcancel', 'pointerdown', 'pointerup', 'pointercancel', 'click'])
-    document.addEventListener(t, e => __ev.push(t + '+' + Math.round(performance.now() - t0) + ' ' + (e.target.closest?.('button,a')?.textContent.trim().slice(0, 15) || e.target.nodeName)), true); }"""
-def touch(el, hold):
-    b = ActionBuilder(d, mouse=PointerInput("touch", "finger"))
-    b.pointer_action.move_to(el).pointer_down().pause(hold).pointer_up()
-    b.perform()
-def probe(label, sel, how, pre=""):
-    js(LOG); 
-    if pre: js(pre)
-    el = d.find_element(By.CSS_SELECTOR, sel)
-    js("arguments[0].scrollIntoView({block:'center',inline:'center'})", el); time.sleep(1)
-    js("window.__ev = []")
-    try: how(el)
-    except Exception as e: print("PROBE", label, "error", str(e)[:200])
-    time.sleep(4)
-    try: print("PROBE", label, js("return [location.pathname + location.hash, window.__ev, document.querySelector('.regions [aria-pressed=true]')?.textContent]"), flush=True)
-    except Exception as e: print("PROBE", label, "error", str(e)[:200])
-def go(u, w):
-    d.get(base + u); wait(w, u)
-if kind == "iphone":
-    go("/index.html", "document.querySelector('#example')"); time.sleep(2)
-    probe("index example, click", "#example", lambda e: e.click())
-    probe("index example, touch", "#example", lambda e: touch(e, 0.08))
-    go("/airports.html", "document.querySelector('.board')"); time.sleep(3)
-    probe("show 10, click", ".more-btn", lambda e: e.click())
-    probe("show 10, touch", ".more-btn", lambda e: touch(e, 0.08))
-    probe("region eu, touch", ".regions [data-r=eu]", lambda e: touch(e, 0.08))
-    probe("region as, touch long", ".regions [data-r=as]", lambda e: touch(e, 0.25))
-    probe("zoom, touch", ".zoom button", lambda e: touch(e, 0.08))
-    probe("region la, not sticky", ".regions [data-r=la]", lambda e: touch(e, 0.08), "document.querySelector('.regions').style.position='static'")
-    probe("region oc, wrapped", ".regions [data-r=oc]", lambda e: touch(e, 0.08), "const s=document.querySelector('.regions').style; s.overflow='visible'; s.flexWrap='wrap'")
-    probe("search box, touch", "#q", lambda e: touch(e, 0.08))
-    d.quit(); sys.exit(0)
-
 # ---- airports page: a region filters the map, tiles, lists and charts
 d.get(base + "/airports.html")
 wait("document.querySelector('.board')", "airports: lists drawn")
@@ -129,13 +97,8 @@ for r in ("na", "eu", "as", "me", "oc", "la", "world"):
     b = d.find_element(By.CSS_SELECTOR, f".regions [data-r={r}]")
     js("arguments[0].scrollIntoView({block:'nearest',inline:'center'})", b)
     time.sleep(0.3)
-    js("""window.__ev = []; if (!window.__l) { window.__l = 1; for (const t of ['touchstart', 'pointerdown', 'pointercancel', 'click'])
-        document.addEventListener(t, e => { const p = e.touches?.[0] || e; __ev.push(t + '@' + Math.round(p.clientX) + ',' + Math.round(p.clientY) + ' ' + (e.target.closest?.('button')?.textContent || e.target.nodeName)); }, true); }""")
-    box = js("const r = arguments[0].getBoundingClientRect(); return [r.x, r.y, r.width, r.height, scrollY, innerWidth, visualViewport.offsetTop, visualViewport.scale].map(Math.round)", b)
-    b.click()
+    press(b)
     time.sleep(0.9)
-    if b.get_attribute("aria-pressed") != "true":
-        print("     tap went elsewhere: button", box, "events", js("return __ev"), flush=True)
     check(b.get_attribute("aria-pressed") == "true", f"{r}: button is on")
     seen[r] = js("return ['#facts','#boards','#nat','#boards-h'].map(q => document.querySelector(q).innerText).join('|')")
     # every airport linked below the map is one of the dots still lit on it
@@ -144,6 +107,13 @@ for r in ("na", "eu", "as", "me", "oc", "la", "world"):
     check(not stray, f"{r}: tiles, lists and charts match the map {stray or ''}")
     fits(r)
     shot(f"airports_{r}")
+more = d.find_element(By.CSS_SELECTOR, ".more-btn")
+press(more)
+check(js("return document.querySelectorAll('.board')[0].querySelectorAll('li.more')[4].offsetParent !== null"), "Show 10 opens the list")
+vb = js("return document.querySelector('#map svg').getAttribute('viewBox')")
+press(d.find_element(By.CSS_SELECTOR, ".zoom [data-z='1.6']"))
+time.sleep(0.8)
+check(js("return document.querySelector('#map svg').getAttribute('viewBox')") != vb, "zoom works")
 check(len(set(seen.values())) == len(seen), "every region shows different content")
 check(js("return location.hash") == "#world", "the region is in the address")
 d.get(base + "/airports.html?x=1#as")

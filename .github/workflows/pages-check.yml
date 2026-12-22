@@ -39,7 +39,6 @@ jobs:
           print(p[-1], file=sys.stderr); print(p[-1][2])')
           xcrun simctl boot "$UDID"; xcrun simctl bootstatus "$UDID" -b
           echo "SIM_UDID=$UDID" >> "$GITHUB_ENV"
-          open -a Simulator --args -CurrentDeviceUDID "$UDID"; sleep 25   # touches stall without its window
           sudo safaridriver --enable
           nohup safaridriver -p 4444 > /tmp/safaridriver.log 2>&1 &
           for i in $(seq 1 20); do curl -s -m 5 http://127.0.0.1:4444/status && break; sleep 3; done
