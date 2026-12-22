@@ -32,7 +32,6 @@ jobs:
       - name: Start an iPhone
         if: matrix.browser == 'iphone'
         run: |
-          sudo safaridriver --enable
           UDID=$(xcrun simctl list devices available -j | python -c '
           import json, sys
           d = json.load(sys.stdin)["devices"]
@@ -40,6 +39,10 @@ jobs:
           print(p[-1], file=sys.stderr); print(p[-1][2])')
           xcrun simctl boot "$UDID"; xcrun simctl bootstatus "$UDID" -b
           echo "SIM_UDID=$UDID" >> "$GITHUB_ENV"
+          sudo safaridriver --enable
+          nohup safaridriver -p 4444 > /tmp/safaridriver.log 2>&1 &
+          for i in $(seq 1 20); do curl -s -m 5 http://127.0.0.1:4444/status && break; sleep 3; done
+          cat /tmp/safaridriver.log
       - name: Check the pages
         run: |
           (cd web && python -m http.server 8765 >/dev/null 2>&1 &) ; sleep 2

@@ -25,7 +25,16 @@ if kind == "iphone":
     o.set_capability("safari:deviceType", "iPhone")
     if os.environ.get("SIM_UDID"):
         o.set_capability("safari:deviceUDID", os.environ["SIM_UDID"])
-    d = webdriver.Safari(options=o)
+    # the workflow starts safaridriver itself; the first session also has to wait for the phone to settle
+    for attempt in range(4):
+        try:
+            d = webdriver.Remote(command_executor="http://127.0.0.1:4444", options=o)
+            break
+        except Exception as e:
+            print("no session yet:", str(e)[:300], flush=True)
+            if attempt == 3:
+                raise
+            time.sleep(20)
 else:
     o = webdriver.ChromeOptions()
     o.add_argument("--headless=new")
