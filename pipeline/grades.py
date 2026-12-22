@@ -38,9 +38,8 @@ def build(web):
         for c in codes.split():
             if c in st:
                 out.setdefault(c, {})["c"] = g
-    intl = sorted((c for c in src["transfer"] if c in st), key=lambda c: (src["transfer"][c][0], -(st[c]["arr_ot"] or 0)))
     res = {"checked": src["checked"], "comfort_src": src["comfort_src"], "airports": dict(sorted(out.items())),
-           "boards": {"transfer_intl": [[c, src["transfer"][c][0]] for c in intl[:10]], "comfort": [c for c in src["comfort_top"] if c in st]}}
+           "comfort_top": {r: [c for c in v if c in st] for r, v in src["comfort_top"].items()}}
     json.dump(res, open(os.path.join(web, "data", "grades.json"), "w", encoding="utf-8"), separators=(",", ":"), ensure_ascii=False)
     print(f"grades: {sum('t' in x for x in out.values())} transfer ({len(us)} US), {sum('c' in x for x in out.values())} comfort")
 
