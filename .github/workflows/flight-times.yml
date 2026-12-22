@@ -1,0 +1,55 @@
+name: Flight times
+
+# Refreshes the usual departure and arrival times the flight form fills in, from the last 7 days of
+# open flight tracking (adsb.lol). No keys. Downloads about 25 GB, one day at a time.
+# The hourly Deploy site run publishes the result.
+
+on:
+  schedule:
+    - cron: "41 11 * * 2"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: flight-times
+  cancel-in-progress: false
+
+jobs:
+  times:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install
+        run: |
+          pip install -q -r pipeline/requirements.txt
+          dpkg -s zlib1g-dev >/dev/null 2>&1 || (sudo apt-get update -q && sudo apt-get install -yq zlib1g-dev)
+      - name: Takeoffs and landings of the last 7 days
+        run: python -u pipeline/export_flight_times.py fetch /tmp/ev
+      - name: Usual times by flight number
+        run: |
+          git clone -q --depth 1 https://github.com/vradarserver/standing-data /tmp/sd
+          python pipeline/export_callsign_routes.py /tmp/sd web "$(git -C /tmp/sd log -1 --format=%cs)"
+          python pipeline/export_flight_times.py build /tmp/ev --web web
+      - name: Check the lookup
+        run: |
+          (cd web && python -m http.server 8765 >/dev/null 2>&1 &) ; sleep 2
+          node pipeline/test_lookup.mjs http://localhost:8765
+      - name: Commit
+        run: |
+          git config user.name "layover-risk bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add web/data/times
+          git checkout -q -- web/data/callsigns && git clean -fdq web/data/callsigns
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -qm "Usual flight times from tracked flights through $(python -c 'import json;print(json.load(open("web/data/times/index.json"))["src"])')"
+          git pull -q --rebase origin main
+          git push origin HEAD:main

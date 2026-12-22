@@ -14,11 +14,15 @@ Sources (all free, official, monthly):
          For hubs with a published ACI 2025 level we keep that level and only take each airport's own
          month-by-month shape from EUROCONTROL.
 
+  anac   Brazil's ANAC "Voo Regular Ativo": every scheduled flight to, from and within Brazil, with planned
+         and actual times. Measured exactly in the training definitions. If the site can't be reached,
+         the previously committed Brazilian figures are kept.
+
 Writes pipeline/intl_measured.json:
   {"generated", "period", "fits", "airports": {IATA: {"src", "a15", "d15", "a15_m": [12], "d15_m": [12], "n"}}}
   *_m are by calendar month (Jan..Dec) over the latest 12 months available.
 
-usage: python fetch_intl.py <work dir> [--euro-xlsx path] [--caa-dir dir]
+usage: python fetch_intl.py <work dir> [--euro-xlsx path] [--only-anac]
 """
 import argparse, glob, html, json, os, re, subprocess, sys, time
 import numpy as np
@@ -115,6 +119,58 @@ def euro(work, xlsx=None):
     return m
 
 
+# ---------------------------------------------------------------- Brazil ANAC
+ANAC = "https://sistemas.anac.gov.br/dadosabertos/Voos%20e%20opera%C3%A7%C3%B5es%20a%C3%A9reas/Voo%20Regular%20Ativo%20%28VRA%29/"
+ANAC_COLS = ["airline", "number", "di", "line", "org", "dst", "dep_s", "dep_a", "arr_s", "arr_a", "status", "why"]
+
+
+def anac(work, months=12):
+    d = os.path.join(work, "anac")
+    os.makedirs(d, exist_ok=True)
+    text = lambda u: subprocess.run(["curl", "-sfL", "--retry", "3", "-m", "60", "-A", UA, u], check=True, capture_output=True).stdout.decode("utf-8", "replace")
+    frames, m, tried = {}, pd.Timestamp.today().normalize().replace(day=1), 0
+    folders = {}
+    while len(frames) < months and tried < months + 6:
+        m, tried = m - pd.DateOffset(months=1), tried + 1
+        f = os.path.join(d, f"{m:%Y%m}.csv")
+        if not os.path.exists(f):
+            if m.year not in folders:
+                folders[m.year] = {int(x[:2]): x for x in re.findall(r'href="(\d\d%20-[^"]+/)"', text(f"{ANAC}{m.year}/"))}
+            sub = folders[m.year].get(m.month)
+            csv = re.findall(r'href="([^"]+\.csv)"', text(f"{ANAC}{m.year}/{sub}")) if sub else []
+            if not csv:
+                if frames:
+                    raise RuntimeError(f"ANAC has no file for {m:%Y-%m}")
+                continue  # the latest month isn't published yet
+            get(f"{ANAC}{m.year}/{sub}{csv[0]}", f)
+        x = pd.read_csv(f, sep=";", skiprows=1, encoding="utf-8-sig", dtype=str)
+        x.columns = ANAC_COLS
+        frames[f"{m:%Y-%m}"] = x
+    v = pd.concat(frames.values(), ignore_index=True)
+    # regular scheduled passenger flights that carry a planned time
+    v = v[v.line.isin(["N", "I"]) & (v.di == "0")]
+    for c in ("dep_s", "dep_a", "arr_s", "arr_a"):
+        v[c] = pd.to_datetime(v[c], errors="coerce")
+    v = v.dropna(subset=["dep_s", "arr_s"]).sort_values("dep_a").drop_duplicates(["airline", "number", "org", "dst", "dep_s"])
+    v["cx"] = v.status == "CANCELADO"
+    dd, da = (v.dep_a - v.dep_s).dt.total_seconds() / 60, (v.arr_a - v.arr_s).dt.total_seconds() / 60
+    v = v[v.cx | ((dd.between(-90, 1440)) & (da.abs() < 1440))]
+    v["d15"], v["a15"], v["month"] = (dd > 15) & ~v.cx, (da > 15) | v.cx, v.dep_s.dt.month
+    icao = airportsdata.load("ICAO")
+    brazil = {k: a["iata"] for k, a in icao.items() if a["country"] == "BR" and a["iata"]}
+    out = {}
+    for k, c in brazil.items():
+        A, D = v[v.dst == k], v[(v.org == k) & ~v.cx]
+        if len(A) < 2000 or len(D) < 2000:
+            continue
+        am, dm = A.groupby("month").a15.agg(["size", "mean"]), D.groupby("month").d15.agg(["size", "mean"])
+        mon = lambda t: [R4(t["mean"].get(i)) if t["size"].get(i, 0) >= 200 else None for i in range(1, 13)]
+        out[c] = {"src": "anac", "a15": R4(A.a15.mean()), "d15": R4(D.d15.mean()), "a15_m": mon(am), "d15_m": mon(dm), "n": len(A)}
+    ks = sorted(frames)
+    print(f"Brazil ANAC: {len(out)} airports, {ks[0]}..{ks[-1]}")
+    return out, f"{ks[0]}..{ks[-1]}"
+
+
 def fit(x, y, w=None):
     b, a = np.polyfit(np.log(x), lg(np.clip(y, 0.01, 0.99)), 1, w=None if w is None else np.sqrt(w))
     return float(a), float(b)
@@ -124,9 +180,16 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("work")
     ap.add_argument("--euro-xlsx")
+    ap.add_argument("--only-anac", action="store_true", help="refresh Brazil in the existing file and leave the rest")
     ap.add_argument("--out", default=os.path.join(os.path.dirname(__file__), "intl_measured.json"))
     args = ap.parse_args()
     os.makedirs(args.work, exist_ok=True)
+    if args.only_anac:
+        res = json.load(open(args.out))
+        br, res["period"]["anac"] = anac(args.work)
+        res["airports"] = dict(sorted({**{c: a for c, a in res["airports"].items() if a["src"] != "anac"}, **br}.items()))
+        json.dump(res, open(args.out, "w"), separators=(",", ":"))
+        return
     icao = {v["iata"]: k for k, v in airportsdata.load("ICAO").items() if v["iata"]}
     iata_of = {k: v["iata"] for k, v in airportsdata.load("ICAO").items() if v["iata"]}
     intl = json.load(open(os.path.join(os.path.dirname(__file__), "intl_data.json")))
@@ -157,6 +220,13 @@ def main():
           f"a15 logit = {fa[0]:.3f} + {fa[1]:.3f} ln(delay) on {len(cont)} hubs")
 
     out = dict(uk)
+    try:
+        br, br_period = anac(args.work)
+    except Exception as err:  # keep the last good copy; one source must not block the others
+        old = json.load(open(args.out)) if os.path.exists(args.out) else {"airports": {}, "period": {}}
+        br, br_period = {c: a for c, a in old["airports"].items() if a["src"] == "anac"}, old["period"].get("anac")
+        print(f"::warning::Brazil ANAC unavailable ({err}); kept {len(br)} airports from before")
+    out.update(br)
     n_est = n_shape = 0
     for ic, g in win.groupby("APT_ICAO"):
         c = iata_of.get(ic)
@@ -186,7 +256,7 @@ def main():
         out[c] = e
     period_e = f"{first // 100}-{first % 100:02d}..{last // 100}-{last % 100:02d}"
     print(f"EUROCONTROL: {n_shape} published hubs given their own seasonality, {n_est} airports estimated, {period_e}")
-    res = {"generated": pd.Timestamp.now("UTC").strftime("%Y-%m-%d"), "period": {"ukcaa": uk_period, "euro": period_e},
+    res = {"generated": pd.Timestamp.now("UTC").strftime("%Y-%m-%d"), "period": {"ukcaa": uk_period, "euro": period_e, "anac": br_period},
            "fits": {"d15": fd, "a15": fa, "n_d15": int(len(pairs)), "n_a15": len(cont)}, "airports": dict(sorted(out.items()))}
     json.dump(res, open(args.out, "w"), separators=(",", ":"))
     print(f"wrote {args.out}: {len(out)} airports")

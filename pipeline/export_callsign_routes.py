@@ -15,7 +15,10 @@ import airportsdata
 
 def main(sd, web, stamp=""):
     icao2iata = {k: v["iata"] for k, v in airportsdata.load("ICAO").items() if v.get("iata")}
-    files = {os.path.basename(f).split("-")[0]: f for f in glob.glob(os.path.join(sd, "routes", "schema-01", "*", "*-all.csv"))}
+    # one <ICAO>-all.csv per airline, or <ICAO>-1.csv ... -9.csv for the largest (Air France, Turkish, Ryanair...)
+    files = collections.defaultdict(list)
+    for f in sorted(glob.glob(os.path.join(sd, "routes", "schema-01", "*", "*-*.csv"))):
+        files[os.path.basename(f).split("-")[0]].append(f)
     # IATA code -> the ICAO operator with the most routes (IATA codes get reused by defunct airlines)
     by_iata = collections.defaultdict(list)
     with open(os.path.join(sd, "airlines", "schema-01", "airlines.csv"), encoding="utf-8-sig") as fh:
@@ -31,8 +34,10 @@ def main(sd, web, stamp=""):
     for iata, cands in sorted(by_iata.items()):
         best = None
         for icao, name in cands:
-            with open(files[icao], encoding="utf-8-sig") as fh:
-                rows = [r for r in csv.DictReader(fh) if r["Number"].isdigit()]
+            rows = []
+            for f in files[icao]:
+                with open(f, encoding="utf-8-sig") as fh:
+                    rows += [r for r in csv.DictReader(fh) if r["Number"].isdigit()]
             if best is None or len(rows) > len(best[2]):
                 best = (icao, name, rows)
         icao, name, rows = best

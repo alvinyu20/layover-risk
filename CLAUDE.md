@@ -1,6 +1,6 @@
 # CLAUDE.md: Layover Risk Scorer
 
-Agent entry point. Last reviewed 2026-12-18. Lines marked
+Agent entry point. Last reviewed 2026-12-21. Lines marked
 "(from chats)" come from Alvin's past conversations, not from the code.
 
 ## Purpose and scope
@@ -17,11 +17,14 @@ rules. Personal project by Alvin.
 ## Hosting and deploy
 - Live: https://alvinyu20.github.io/layover-risk/ (GitHub Pages from a Pages artifact of `web/`;
   no build step). Repo: github.com/alvinyu20/layover-risk (public).
-- `.github/workflows/deploy.yml` ("Deploy site"): on push to main, hourly (cron `17 * * * *`),
+- `.github/workflows/deploy.yml` ("Deploy site"): on push to main, on schedule (cron `17 * * * *`, but GitHub really runs it every 3-10 h),
   manual, and when called by Update model. Runs `pipeline/fetch_live.py web` (METAR/TAF +
   FAA status into `web/data/live/`, not committed) and refreshes `web/data/callsigns/` from a
   shallow clone of vradarserver/standing-data, then publishes `web/`. Skips if
   `web/model/A.json` is missing.
+- `.github/workflows/flight-times.yml` ("Flight times"): Tuesdays and manual. Rebuilds `web/data/times/`
+  from the last 7 days of adsb.lol archives (~25 GB, one day at a time) and commits it; the next
+  scheduled deploy publishes it.
 - `.github/workflows/update-model.yml` ("Update model"): manual only (`window`=39 months,
   `force`=false). See "Monthly update" below.
 
@@ -46,14 +49,20 @@ International data (before export): `fetch_intl.py <workdir>` (UK CAA monthly CS
 in the training definitions; EUROCONTROL `All_Pre-Departure_Delay.xlsx` mapped to late shares, fits
 validated in METHODOLOGY) -> `intl_measured.json` (committed); `export_callsign_routes.py
 <standing-data checkout> ../web <date>` -> `web/data/callsigns/<IATA>.json` (worldwide usual route
-per flight number, no times). `test_booking.mjs` tests `web/js/booking.js` (paste parser).
+per flight number, no times). `fetch_intl.py` also measures Brazilian airports from ANAC (`--only-anac` for
+just that; if ANAC is down the committed figures are kept); `refresh_intl.py ../web` then updates the
+site's international data without raw/models.
+Flight times: `export_flight_times.py fetch <work>` (compiles `adsb_events.cpp`, needs zlib) then
+`build <work> --web ../web` -> `web/data/times/<IATA>.json` (`{number: {"LHR-SEA": [dep, arr, weekdays,
+days seen, 1 if "probably"]}}`, local minutes, estimated). `taxi_out.json` = BTS median taxi-out. `test_lookup.mjs` checks it.
+`test_booking.mjs` tests `web/js/booking.js` (paste parser).
 Other: `common.py` (time zones, holidays, aggregates), `experiments.py` (rolling-origin experiments
 -> `docs/rolling_experiments.json`), `build_map.mjs` (one-off: `web/data/world.json`),
 `intl_data.json` (hand-curated: 125 international hubs, carriers, Schengen, US CBP/preclearance rules,
 `country_region`).
 
 Site (`web/`, plain ES modules): `index.html`+`js/app.js` (check a connection: start airport, flight
-cards, `engine.findFlight` lookup with status match/check/pick/none, paste via `js/booking.js`), `airports.html`+
+cards, `engine.findFlight` lookup (tracked last week > US schedule > usual route) with status match/check/pick/none, paste via `js/booking.js`), `airports.html`+
 `js/airports.js`, `airport.html`+`js/airport.js`. `js/engine.js` rebuilds the training features
 exactly as `build_dataset.py` does and scores; `js/gbm.js` is the LightGBM tree evaluator;
 `js/transfer.js` the transfer-time model (ranges sourced in METHODOLOGY); `js/map.js`/`geo.js`
@@ -74,7 +83,7 @@ python test_parity.py ../models ../out ../web
 python gate.py ../models/report.json <previous web/data/meta.json>
 ```
 Which checks to run: JS-only UI change -> `node --check` the file and view the page via
-`python -m http.server` in `web/`. Change to `engine.js`, `transfer.js` or `gbm.js` -> run
+`python -m http.server` in `web/`. Change to `findFlight` -> `test_lookup.mjs`. Change to `engine.js`, `transfer.js` or `gbm.js` -> run
 `test_scenarios.mjs` (needs only the committed `web/`); `gbm.js` also `test_parity.py` (needs
 `models/` and `out/` from a rebuild). Feature or model change -> full chain above.
 Full rebuild is heavy (the workflow allows 340 min); prefer letting Update model do it.
@@ -106,34 +115,32 @@ BTS refuses connections from cloud servers, so downloads run on Alvin's computer
   charts over sentences. The palette was chosen colour-blind-safe (from chats).
 - Accuracy claims on the site must match `docs/METHODOLOGY.md` / `docs/backtest_report.json`.
 
-## Current status (2026-12-18)
-- Live and working: flight entry rebuilt (start airport -> flight cards with lookup status, live
-  layover readout, paste from booking), Airports map (379 airports) and boards, per-airport pages
-  (foreign ones show late arrivals by month and the source).
-- Model unchanged: trained on BTS Jul 2023 - Sep 2026 (`meta.json` data_months 2023_07..2026_09).
-  Year-ahead backtest: log loss 0.358, Brier 0.1106, AUC 0.875 vs slack-only 0.385/0.1185/0.862.
-- Flight-number lookup accuracy (METHODOLOGY "Looking up a flight number"): with the starting airport
-  known, 98% right when both sources agree, 89% with one source; schedule times 3 months old are
-  within 10 min only 56% of the time, hence the "check your booking" flag.
-- International punctuality: 24 UK airports measured monthly (UK CAA, Oct 2025-Sep 2026); 24 ACI hubs
-  with their own EUROCONTROL seasonality; 56 more European airports estimated from EUROCONTROL.
-- On 2026-12-18 `web/data` was regenerated locally with `export_web.py`/`airport_stats.py` (same
-  model, new fields) rather than by the Update model workflow.
-- Update model has run once end to end (bot commit f1b8089, 2026-12-12). Next scheduled local run:
-  2026-12-20, should pick up Oct 2026 if BTS has published it. It now also runs `fetch_intl.py` and
-  `export_callsign_routes.py` for the first time.
-- No API keys are used.
+## Current status (2026-12-21)
+- Model: retrained 2026-12-20 on BTS data through Oct 2026 (eb8be91, first fully automatic monthly run).
+  Year-ahead backtest, realistic slice: log loss 0.359, Brier 0.1108, AUC 0.872 vs slack-only
+  0.386/0.1189/0.860.
+- Flight form fills in route and both times from flights tracked last week, worldwide. Checked against real
+  schedules a week ahead: departure within 15 min 78-80%, arrival 66-69%. Falls with lead time (METHODOLOGY).
+  Always marked "check your booking" until confirmed.
+- Brazil: 42 airports measured from ANAC. Model B tested on 454k real Brazilian connections: log loss 0.305
+  vs 0.316 for a Brazil-fitted slack rule; overstates low risks (7.2% predicted, 4.2% actual), understates
+  high ones. Model left unchanged on purpose: one country isn't enough to recalibrate every hub.
+- International punctuality: 24 UK airports (UK CAA), 42 Brazilian (ANAC), 24 ACI hubs with their own
+  EUROCONTROL seasonality, 56 more European airports estimated from EUROCONTROL.
+- No API keys and nothing paid. Alvin ruled out paid lookups on 2026-12-21 (from chats).
 
 ## Known issues / gotchas
-- Flight-number lookup for future dates uses months-old US schedules and crowd-sourced routes
-  (no times for non-US flights); Southwest and Allegiant renumber at every schedule change.
-- Brazil ANAC VRA (flight-level, would validate model B on real foreign connections) and Australia
-  BITRE are not ingested: the session network allowed www.gov.br / www.bitre.gov.au, but the files
-  are on `sistemas.anac.gov.br` and `bitre.gov.au` (asked Alvin to allow them on 2026-12-18).
-  www.gov.br pages are behind a bot check; don't try to get around it. VRA format (from public
-  write-ups, unverified): `sistemas.anac.gov.br/dadosabertos/Voos e operações aéreas/Voo Regular
-  Ativo (VRA)/<year>/VRA_<year><month unpadded>.csv`, first line "Atualizado em: ...", columns ICAO
-  Empresa Aérea, Número Voo, ..., Partida Prevista/Real, Chegada Prevista/Real, Situação Voo.
+- Flight times come from volunteer receivers: mainland China is missing (that end stays blank), South America
+  is patchy. Callsigns with letters are matched only when unambiguous (`resolve_letters`),
+  so much European short-haul isn't found; nor are codeshare numbers.
+  Southwest and Allegiant renumber at every schedule change.
+- adsb.lol starts a new repository each year (`globe_history_2027`); the script tries this year's and last year's.
+- ANAC VRA quirks: all times are Brasilia time (UTC-3) even for foreign airports; ~5% of flights, mostly
+  foreign airlines, have no planned time; the file for a month appears about the 28th of the next.
+- Australia BITRE isn't ingested: `www.bitre.gov.au` is allowed, but connections from the session fail or
+  time out (2026-12-21). It would need a download from Alvin's Mac.
+- 57 of the 125 hubs (added 2026-12-18) have transfer rules written from general knowledge, not source-checked.
+- Mobile layout was checked only in Chrome's phone mode, not on a real iPhone.
 - Non-US airports without measured data use regional estimates. Different-airport connections
   (e.g. LGA-JFK) aren't supported.
 - Transfer times are modelled, not measured; airline holds only partly visible; cancellation
@@ -143,15 +150,12 @@ BTS refuses connections from cloud servers, so downloads run on Alvin's computer
 - Carrier quirks in `engine.js`: `CARRIER_ALIAS` maps HA to AS; `DEFUNCT` flags NK (stopped May 2026).
 
 ## Next steps (prioritized)
-1. Confirm the 2026-12-20 local run uploads Oct 2026 and Update model passes, including the new
-   `fetch_intl.py` and `export_callsign_routes.py` steps (approved ongoing process).
-2. Brazil ANAC VRA once `sistemas.anac.gov.br` is reachable: monthly measured punctuality for
-   Brazilian airports, and a real test of model B on simulated connections at GRU/BSB/VCP
-   (calibration vs slack-only). Then BITRE for Australian domestic routes. (Approved by Alvin 2026-12-18.)
-3. International flight-number lookup with times via a paid API (AeroDataBox or FlightAware AeroAPI)
-   behind a Cloudflare Worker; needs Alvin to get a key. Not started; he asked whether ~200 free
-   lookups/month is enough (from chats).
-4. Future scope: the price-tracking side of the original idea (from chats; no design yet).
+1. Alvin to check the flight form on his iPhone; fix what he reports.
+2. Source-check the transfer rules of the 57 newer hubs, those he is likeliest to use first.
+3. Australia BITRE, only if the files can be downloaded on his Mac (monthly route averages; can't test the model).
+4. A second country with flight-level data would show whether model B's low-risk overstatement is general;
+   recalibrate only then.
+5. Future scope: the price-tracking side of the original idea (from chats; no design yet).
 
 ## Read only when needed
 - `docs/METHODOLOGY.md` (~13 KB): research behind each factor, data sources, features, accuracy

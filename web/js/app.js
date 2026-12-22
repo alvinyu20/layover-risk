@@ -211,7 +211,8 @@ async function lookupLeg(li) {
     if (!userTimes) {
       $("[name=dep]", li).value = hhmmToStr(c.dep);
       $("[name=arr]", li).value = hhmmToStr(c.arr);
-      li.dataset.times = c.dep != null ? "schedule" : "";
+      li.dataset.times = c.dep != null || c.arr != null ? "schedule" : "";
+      li.dataset.timesFrom = c.timesFrom || "";
       delete li.dataset.confirmed;
     }
     const nx = li.nextElementSibling;
@@ -257,11 +258,23 @@ function showFound(li, c, how, res) {
   const sched = monthName(res.schedMonth);
   let msg;
   if (times === "paste" || times === "user") msg = `${icon("check")}<span>Using your times.</span>`;
-  else if (c.dep == null) {
+  else if (c.dep == null && c.arr != null) {
+    setStatus(li, `${icon("clock")}<span>Arrival from last week's flights. Add the departure time from your booking.</span>`, "ask");
+    focusIfIdle($("[name=dep]", li), li);
+    return;
+  } else if (c.dep == null) {
     msg = `${icon("route")}<span>Usual route from flight-tracking data. Add the times from your booking.</span>`;
     setStatus(li, msg, "ask");
     if (!val(li, "dep")) focusIfIdle($("[name=dep]", li), li);
     return;
+  } else if (c.arr == null) {
+    setStatus(li, `${icon("clock")}<span>Departure from last week's flights. Add the arrival time from your booking.</span>`, "ask");
+    focusIfIdle($("[name=arr]", li), li);
+    return;
+  } else if (c.timesFrom === "seen") {
+    // estimated from real takeoffs and landings, so never presented as the schedule
+    const date = val(li, "date"), far = date && (Date.parse(date) - Date.parse(res.seenDate)) / 864e5 > 35;
+    msg = `${icon("clock")}<span>${c.guess ? "Probably the right flight. " : ""}Estimated from last week's flights${far ? ", and schedules can change before your trip" : ": about 3 in 4 are within 15 min"}. Check your booking.</span><button type="button" class="pick ok">They match</button>`;
   } else if (res.stale || how !== "match") {
     msg = `${icon("clock")}<span>Times from the ${sched} schedule. Airlines change them, so check your booking.</span><button type="button" class="pick ok">They match</button>`;
   } else msg = `${icon("check")}<span>Matches the ${sched} schedule.</span>`;
@@ -405,7 +418,7 @@ function render(results) {
   for (const { I, O, r } of results) {
     const el = renderConn(I, O, r);
     const unc = [I, O].filter((x) => x.unconfirmed).map((x) => `${x.carrier} ${x.number}`);
-    if (unc.length) $(".sign", el).insertAdjacentHTML("afterend", `<p class="alert">${icon("clock")} ${unc.join(" and ")}: times are from an old schedule and haven't been checked against your booking. A different time changes this number.</p>`);
+    if (unc.length) $(".sign", el).insertAdjacentHTML("afterend", `<p class="alert">${icon("clock")} ${unc.join(" and ")}: times are estimated or from an old schedule, and haven't been checked against your booking. A different time changes this number.</p>`);
     root.appendChild(el);
     el._draw();
   }

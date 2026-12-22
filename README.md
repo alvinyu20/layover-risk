@@ -18,7 +18,7 @@ routes, and times from an old schedule are flagged until you check them against 
 - **Live weather.** Airport forecasts (TAF) for the next ~30 hours feed the same weather features the
   model learned from historical observations.
 - **International.** Foreign hubs and international legs use a portable version of the model driven by
-  airport and airline punctuality (measured monthly for UK airports, EUROCONTROL-based for much of
+  airport and airline punctuality (measured monthly for UK and Brazilian airports, EUROCONTROL-based for much of
   Europe, published or regional figures elsewhere), plus transfer procedures for 125 hubs (Schengen
   passport control, transfer security, US preclearance, entry and bag-recheck rules). Every score
   shows its confidence level.
@@ -50,14 +50,18 @@ commands, current status, next steps).
 | `pipeline/common.py` | Shared helpers (time zones, holidays, monthly statistics) |
 | `pipeline/fetch_live.py` | Hourly METAR/TAF + FAA airport status for the site |
 | `pipeline/intl_data.json` | Curated international punctuality and transfer-procedure data (125 hubs) |
-| `pipeline/fetch_intl.py` | UK CAA and EUROCONTROL punctuality -> `pipeline/intl_measured.json` |
+| `pipeline/fetch_intl.py` | UK CAA, EUROCONTROL and ANAC (Brazil) punctuality -> `pipeline/intl_measured.json` |
 | `pipeline/export_callsign_routes.py` | Worldwide flight-number routes (Virtual Radar Server data) -> `web/data/callsigns/` |
+| `pipeline/refresh_intl.py` | Puts new international punctuality on the site without a full rebuild |
+| `pipeline/adsb_events.cpp`, `export_flight_times.py` | Usual flight times worldwide from tracked flights (adsb.lol) -> `web/data/times/` |
+| `pipeline/test_lookup.mjs` | Checks that flight numbers fill in routes and times |
 | `pipeline/test_booking.mjs` | Checks the "paste from your booking" parser (`web/js/booking.js`) |
 | `web/` | The static site (no build step) |
 | `scripts/download_bts.sh` / `.ps1` | Run locally: download BTS months, upload them, start the update |
 | `scripts/install_monthly_*` | Schedule that download monthly (macOS launchd / Windows Task Scheduler) |
 | `.github/workflows/update-model.yml` | Convert, add weather, train, backtest, gate, export, deploy |
-| `.github/workflows/deploy.yml` | Deploys the site on push and refreshes weather hourly |
+| `.github/workflows/deploy.yml` | Deploys the site on push and refreshes weather (scheduled hourly, runs every 3–10 h) |
+| `.github/workflows/flight-times.yml` | Weekly: refreshes the usual flight times |
 
 ## Getting the training data
 
@@ -102,3 +106,8 @@ The `--split` month is the last data month minus 12 (the workflow computes it). 
 
 GitHub disables scheduled workflows in public repositories after 60 days without commits. If the
 weather stops updating, run **Deploy site** once from the Actions tab.
+
+## Data licences
+
+`web/data/times/` is derived from [adsb.lol](https://www.adsb.lol/) data and is available under the
+[Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/).

@@ -121,7 +121,7 @@ if (!a) {
       ["walk", "to the gate", walkR], a.term && ["terminal", "terminal change", a.term], a.precl && ["passport", "US preclearance", [15, 30, 60]], ["door", "boarding closes", [12, 16, 22]]].filter(Boolean);
     const late = a.ot_m ? a.ot_m.map((v) => (v == null ? null : Math.round((1 - v) * 100))) : null;
     body.innerHTML = (late ? `<section><h2>${icon("clock")} Late arrivals by month</h2><div class="mbar-wide" id="latem"></div>
-      <p class="hint">${a.src === "euro" ? "Estimated from EUROCONTROL departure-delay data." : a.src === "ukcaa" ? "Measured: every scheduled arrival, UK CAA." : "Published yearly level, shaped by this airport's own monthly EUROCONTROL data."}</p></section>` : "")
+      <p class="hint">${a.src === "euro" ? "Estimated from EUROCONTROL departure-delay data." : a.src === "ukcaa" ? "Measured: every scheduled arrival, UK CAA." : a.src === "anac" ? "Measured: every scheduled arrival, ANAC Brazil. Cancelled flights count as late." : "Published yearly level, shaped by this airport's own monthly EUROCONTROL data."}</p></section>` : "")
       + `<section><h2>Connecting here</h2><ol class="flow">${steps.map(([ic, l, r], i) =>
       `<li>${icon(ic)}<span class="flow-v">${r ? r[1] : "–"}<small> min</small></span><span class="flow-l">${l}</span>${r ? `<span class="flow-r">${r[0]}–${r[2]}</span>` : ""}</li>`).join("")}</ol>
       ${a.xsec === "intl" ? `<p class="hint">* only when arriving from outside Schengen</p>` : ""}

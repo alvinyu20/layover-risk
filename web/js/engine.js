@@ -62,6 +62,36 @@ export class Engine {
     return this.cs[carrier];
   }
 
+  /** Usual local times by flight number from last week's tracked flights, worldwide, one file per airline. */
+  async timesFor(carrier) {
+    this.ft ??= {};
+    if (!(carrier in this.ft)) {
+      try {
+        const r = await fetch(`${this.base}/data/times/${carrier}.json`);
+        this.ft[carrier] = r.ok ? await r.json() : null;
+      } catch { this.ft[carrier] = null; }
+    }
+    return this.ft[carrier];
+  }
+
+  /** Routes and times flown last week under this flight number: [{origin,dest,dep,arr,dow}] (hhmm, null if not heard) */
+  async seenLastWeek(carrier, n, sched) {
+    // US regional flights carry the operator's callsign, so look there when the schedule names one
+    const ops = [...new Set([carrier, CARRIER_ALIAS[carrier], ...sched.map((g) => g.op)].filter(Boolean))];
+    const hhmm = (m) => (m == null ? null : Math.floor(m / 60) * 100 + (m % 60));
+    const out = [];
+    for (const op of ops) {
+      const f = await this.timesFor(op);
+      for (const [k, [dep, arr, dow, , guess]] of Object.entries(f?.t?.[n] || {})) {
+        const [origin, dest] = k.split("-");
+        const own = op === carrier || op === CARRIER_ALIAS[carrier];
+        if (!own && !sched.some((g) => g.op === op && g.origin === origin && g.dest === dest)) continue;
+        if (!out.some((x) => x.origin === origin && x.dest === dest)) out.push({ origin, dest, dep: hhmm(dep), arr: hhmm(arr), dow, guess: !!guess, src: f.src });
+      }
+    }
+    return out;
+  }
+
   /** All legs for a flight number in the latest US schedule: [{origin,dest,dep,arr,block,dist,days,dow,op}] */
   async lookup(carrier, number) {
     carrier = CARRIER_ALIAS[carrier] || carrier;
@@ -80,13 +110,15 @@ export class Engine {
 
   /**
    * Find what a flight number most likely is on a given date.
-   * Two free sources, neither reliable alone for future dates (see METHODOLOGY, "Looking up a flight number"):
+   * Three free sources (accuracy of each in METHODOLOGY, "Looking up a flight number"):
+   *   seen:     flights tracked last week (route and estimated times, worldwide, refreshed weekly)
    *   schedule: last month of US on-time data (times, US airlines only, months old)
    *   usual:    community flight-tracking routes (route only, worldwide, updated daily)
    * `near` narrows by a known origin/destination (e.g. the previous flight lands at the origin).
-   * Returns {status, cands:[{origin,dest,dep,arr,block,src:Set,dowOk}], schedMonth, stale}
-   *   status: "match" (both sources agree on one route) | "check" (one route, one source)
+   * Returns {status, cands:[{origin,dest,dep,arr,block,src:Set,timesFrom,guess,dowOk}], schedMonth, seenDate, stale}
+   *   status: "match" (flown last week, or two sources agree, and no rival) | "check" (one route, one weaker source)
    *           | "pick" (several routes) | "none"
+   *   timesFrom: "seen" | "schedule" | null; guess: the tracked flight is only probably this number
    */
   async findFlight(carrier, number, { date = null, origin = null, dest = null } = {}) {
     const n = String(Number(number));
@@ -96,17 +128,27 @@ export class Engine {
     const pairs = usual.slice(1).map((d, i) => [usual[i], d]);
     const bit = date ? 1 << ((new Date(date + "T12:00:00Z").getUTCDay() + 6) % 7) : 0;
     const m = new Map();
-    for (const g of sched) m.set(`${g.origin}|${g.dest}`, { ...g, src: new Set(["schedule"]), dowOk: bit && g.dow != null ? !!(g.dow & bit) : null });
+    for (const g of sched) m.set(`${g.origin}|${g.dest}`, { ...g, src: new Set(["schedule"]), timesFrom: "schedule", dowOk: bit && g.dow != null ? !!(g.dow & bit) : null });
     for (const [o, d] of pairs) {
       const k = `${o}|${d}`;
       if (m.has(k)) m.get(k).src.add("usual");
-      else if (this.apt(o)?.tz && this.apt(d)?.tz) m.set(k, { origin: o, dest: d, dep: null, arr: null, block: null, days: 0, src: new Set(["usual"]), dowOk: null });
+      else if (this.apt(o)?.tz && this.apt(d)?.tz) m.set(k, { origin: o, dest: d, dep: null, arr: null, block: null, days: 0, src: new Set(["usual"]), timesFrom: null, dowOk: null });
+    }
+    const seen = (await this.seenLastWeek(carrier, n, sched)).filter((x) => this.apt(x.origin)?.tz && this.apt(x.dest)?.tz);
+    for (const x of seen) {
+      const k = `${x.origin}|${x.dest}`, had = m.get(k), dowOk = bit && x.dow ? !!(x.dow & bit) : null;
+      // last week's flights beat a months-old schedule, unless only one end was heard and the schedule has both
+      const full = x.dep != null && x.arr != null;
+      if (had) {
+        had.src.add("seen"); had.dowOk = dowOk ?? had.dowOk;
+        if (full || had.dep == null) { had.dep = x.dep; had.arr = x.arr; had.timesFrom = "seen"; had.guess = x.guess; }
+      } else m.set(k, { origin: x.origin, dest: x.dest, dep: x.dep, arr: x.arr, block: null, days: 0, src: new Set(["seen"]), timesFrom: x.dep != null || x.arr != null ? "seen" : null, guess: x.guess, dowOk });
     }
     let cands = [...m.values()];
     if (origin) cands = cands.filter((c) => c.origin === origin);
     if (dest) cands = cands.filter((c) => c.dest === dest);
     // a schedule route that doesn't fly on this weekday is a weaker candidate, not an impossible one (schedules change)
-    const score = (c) => (c.src.has("usual") ? 50 : 0) + (c.src.has("schedule") ? 20 + (c.days || 0) : 0) + (c.dowOk === true ? 15 : c.dowOk === false ? -25 : 0);
+    const score = (c) => (c.src.has("seen") ? 100 : 0) + (c.src.has("usual") ? 50 : 0) + (c.src.has("schedule") ? 20 + (c.days || 0) : 0) + (c.dowOk === true ? 15 : c.dowOk === false ? -25 : 0);
     cands.sort((a, b) => score(b) - score(a));
     const schedMonth = this.shards[CARRIER_ALIAS[carrier] || carrier]?.month || null;
     let stale = false;
@@ -115,14 +157,14 @@ export class Engine {
       stale = (new Date(date + "T00:00:00Z") - Date.UTC(y, mo, 1)) / 864e5 > 21; // more than 3 weeks past the schedule month
     }
     let status = "none";
-    if (cands.length === 1) status = cands[0].src.size === 2 ? "match" : "check";
+    if (cands.length === 1) status = cands[0].src.has("seen") || cands[0].src.size === 2 ? "match" : "check";
     else if (cands.length > 1) {
       const [a, b] = cands;
-      // one route clearly ahead: in both sources, or the only one flying this weekday
-      if (a.src.size === 2 && b.src.size < 2 && a.dowOk !== false) status = "match";
+      // one route clearly ahead: the only one flown last week, or the only one in both other sources
+      if (a.src.has("seen") ? !b.src.has("seen") : a.src.size === 2 && b.src.size < 2 && a.dowOk !== false) status = "match";
       else status = "pick";
     }
-    return { status, cands, schedMonth, stale, usualDate: cs?.src || null };
+    return { status, cands, schedMonth, seenDate: seen[0]?.src || null, stale, usualDate: cs?.src || null };
   }
 
   async flightStats(carrier, number, o, d) {

@@ -38,6 +38,32 @@ def standard_transfer_quantiles(k=10, n=20000, seed=7):
     return [float(t[int((i + 0.5) / k * n)]) for i in range(k)]
 
 
+def intl_airports(db, skip):
+    """Airport-page entries outside the US data, from intl_data.json and intl_measured.json."""
+    out = {}
+    intl = json.load(open(os.path.join(os.path.dirname(__file__), "intl_data.json")))
+    mp = os.path.join(os.path.dirname(__file__), "intl_measured.json")
+    meas = json.load(open(mp))["airports"] if os.path.exists(mp) else {}
+    cr = intl.get("country_region", {})
+    # curated hubs (transfer rules) plus every airport with measured or EUROCONTROL-based punctuality
+    for c in list(intl["airports"]) + [c for c in meas if c not in intl["airports"]]:
+        i = intl["airports"].get(c, {})
+        info = db.get(c, {})
+        if c in skip or not info.get("lat"):
+            continue
+        ms = meas.get(c)
+        a15, d15, src = (ms["a15"], ms["d15"], ms["src"]) if ms else (i["a15"], i["d15"], i["src"])
+        out[c] = {"name": info.get("name"), "city": info.get("city"), "country": info.get("country"),
+                  "lat": R(info["lat"]), "lon": R(info["lon"]), "us": 0,
+                  "arr_ot": R(1 - a15), "dep_ot": R(1 - d15), "src": src,
+                  "region": i.get("region") or cr.get(info.get("country"), "AF"),
+                  "ot_m": [None if v is None else R(1 - v) for v in ms["a15_m"]] if ms else None,
+                  "n_meas": ms.get("n") if ms else None, "curated": bool(i),
+                  "xsec": i.get("xsec"), "pp": i.get("pp"), "walk": i.get("walk"), "term": i.get("term"),
+                  "precl": i.get("precl", False), "note": i.get("note")}
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser()
     for a in ("raw", "wx", "out", "models", "web"):
@@ -175,26 +201,7 @@ def main():
             e["conn_hr"] = conn_hr.get(c)
         out_airports[c] = e
 
-    intl = json.load(open(os.path.join(os.path.dirname(__file__), "intl_data.json")))
-    mp = os.path.join(os.path.dirname(__file__), "intl_measured.json")
-    meas = json.load(open(mp))["airports"] if os.path.exists(mp) else {}
-    cr = intl.get("country_region", {})
-    # curated hubs (transfer rules) plus every airport with measured or EUROCONTROL-based punctuality
-    for c in list(intl["airports"]) + [c for c in meas if c not in intl["airports"]]:
-        i = intl["airports"].get(c, {})
-        info = db.get(c, {})
-        if c in out_airports or not info.get("lat"):
-            continue
-        ms = meas.get(c)
-        a15, d15, src = (ms["a15"], ms["d15"], ms["src"]) if ms else (i["a15"], i["d15"], i["src"])
-        out_airports[c] = {"name": info.get("name"), "city": info.get("city"), "country": info.get("country"),
-                           "lat": R(info["lat"]), "lon": R(info["lon"]), "us": 0,
-                           "arr_ot": R(1 - a15), "dep_ot": R(1 - d15), "src": src,
-                           "region": i.get("region") or cr.get(info.get("country"), "AF"),
-                           "ot_m": [None if v is None else R(1 - v) for v in ms["a15_m"]] if ms else None,
-                           "n_meas": ms.get("n") if ms else None, "curated": bool(i),
-                           "xsec": i.get("xsec"), "pp": i.get("pp"), "walk": i.get("walk"), "term": i.get("term"),
-                           "precl": i.get("precl", False), "note": i.get("note")}
+    out_airports.update(intl_airports(db, set(out_airports)))
 
     # leaderboards
     us = pd.DataFrame({c: e for c, e in out_airports.items() if e["us"]}).T

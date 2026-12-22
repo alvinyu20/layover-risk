@@ -17,15 +17,17 @@ whatever your layover, and it gets you rebooked rather than stranded mid-connect
 
 | Source | What it provides | Coverage |
 | --- | --- | --- |
-| [BTS Marketing Carrier On-Time Performance](https://www.transtats.bts.gov/) | Every domestic flight by the reporting US airlines: schedule, actual gate times, cancellations, diversions, tail numbers, marketing and operating carrier | Jul 2023 – Sep 2026, 24.9 million flights (AA, AS, B6, DL, F9, G4, UA, WN; HA until its 2026 merger into AS; NK until it stopped flying in May 2026) |
+| [BTS Marketing Carrier On-Time Performance](https://www.transtats.bts.gov/) | Every domestic flight by the reporting US airlines: schedule, actual gate times, cancellations, diversions, tail numbers, marketing and operating carrier | Aug 2023 – Oct 2026 (AA, AS, B6, DL, F9, G4, UA, WN; HA until its 2026 merger into AS; NK until it stopped flying in May 2026) |
 | [Iowa Environmental Mesonet ASOS archive](https://mesonet.agron.iastate.edu/request/download.phtml) | Hourly airport weather observations (METAR) | 255 US airports, the same period, about 99.7% of hours present |
-| [aviationweather.gov](https://aviationweather.gov/data/api/) | Live METARs and TAF forecasts, worldwide | Refreshed hourly by the deploy workflow (the API doesn't allow browser requests, so the site serves an hourly snapshot) |
-| [FAA NAS Status](https://nasstatus.faa.gov/) | Ground stops, ground delay programs, closures | Shown as alerts, hourly |
+| [aviationweather.gov](https://aviationweather.gov/data/api/) | Live METARs and TAF forecasts, worldwide | Refreshed by the deploy workflow, scheduled hourly but in practice every 3–10 hours because GitHub delays it (the API doesn't allow browser requests, so the site serves a snapshot) |
+| [FAA NAS Status](https://nasstatus.faa.gov/) | Ground stops, ground delay programs, closures | Shown as alerts, same refresh |
 | [ACI EUROPE Airport Performance Network](https://www.aci-europe.org/) | Arrival and departure punctuality for 30 large European airports (2025 annual), monthly network averages for seasonality | Measured |
 | Cirium On-Time Performance Review 2025, OAG Punctuality League | Punctuality for selected non-US airports and airlines | Measured where available; regional estimates otherwise, labelled as such |
 | [UK CAA punctuality statistics](https://www.caa.co.uk/data-and-analysis/uk-aviation-market/flight-punctuality/) | Every scheduled flight at 25 UK airports, by airport, route, airline and direction, in delay bands, monthly | Latest 12 months; converted exactly to the training definitions (below) |
 | [EUROCONTROL pre-departure delay, all causes](https://ansperformance.eu/data/) | Daily departures and total departure-delay minutes for ~330 European airports | Latest 12 months; mapped to late shares (validation below) |
-| [Virtual Radar Server standing data](https://github.com/vradarserver/standing-data) | The usual route of each airline flight number worldwide (no times), crowd-maintained, CC0 | 834 airlines; refreshed on every deploy |
+| [Virtual Radar Server standing data](https://github.com/vradarserver/standing-data) | The usual route of each airline flight number worldwide (no times), crowd-maintained, CC0 | 841 airlines; refreshed on every deploy |
+| [ANAC Voo Regular Ativo](https://sistemas.anac.gov.br/dadosabertos/) (Brazil) | Every scheduled flight to, from and within Brazil with planned and actual times | Latest 12 months; measured exactly in the training definitions for 42 airports |
+| [adsb.lol globe history](https://github.com/adsblol) | Every aircraft position heard by volunteer receivers worldwide, one archive a day, [ODbL](https://opendatacommons.org/licenses/odbl/1-0/) | Last 7 days, refreshed weekly; gives usual flight times |
 
 Data checks before modelling: every day of every month is present; monthly on-time rates (68–86%)
 track known events (the July 2024 CrowdStrike outage, the November 2025 shutdown flight cuts, the
@@ -109,34 +111,34 @@ actually book. Including impossible connections would flatter the numbers.
 
 ### Year-ahead backtest
 
-Trained through Sep 2025, tested on Oct 2025 – Sep 2026 (561,926 realistic test connections).
+Trained through Oct 2025, tested on Nov 2025 – Oct 2026 (562,542 realistic test connections).
 This is pessimistic, because the live model is retrained monthly.
 
 | Model | Log loss ↓ | Brier ↓ | AUC ↑ |
 | --- | --- | --- | --- |
-| **Full model (A)** | **0.358** | **0.1106** | **0.875** |
-| Portable model (B, used abroad) | 0.364 | 0.1122 | 0.870 |
-| Rule of thumb: layover slack only | 0.385 | 0.1185 | 0.862 |
-| Airport × month × slack lookup table | 0.393 | 0.1227 | 0.848 |
+| **Full model (A)** | **0.359** | **0.1108** | **0.872** |
+| Portable model (B, used abroad) | 0.364 | 0.1123 | 0.868 |
+| Rule of thumb: layover slack only | 0.386 | 0.1189 | 0.860 |
+| Airport × month × slack lookup table | 0.394 | 0.1231 | 0.846 |
 
 With the inbound leg's identity hidden (as for a flight from abroad), log loss on all test
-connections goes from 0.327 to 0.330; with the onward leg hidden, to 0.328.
+connections goes from 0.328 to 0.331; with the onward leg hidden, to 0.329.
 
 ### Calibration (year-ahead, realistic slice)
 
 | Predicted | Connections | Average predicted | Actually missed |
 | --- | --- | --- | --- |
-| 1–2% | 42,118 | 1.6% | 1.6% |
-| 2–5% | 129,206 | 3.3% | 3.7% |
-| 5–10% | 98,209 | 7.2% | 7.6% |
-| 10–15% | 52,383 | 12.3% | 12.7% |
-| 15–20% | 33,490 | 17.3% | 17.8% |
-| 20–30% | 42,432 | 24.6% | 24.7% |
-| 30–40% | 28,090 | 34.7% | 34.6% |
-| 40–50% | 22,177 | 44.9% | 43.6% |
+| 1–2% | 40,282 | 1.6% | 1.8% |
+| 2–5% | 124,453 | 3.3% | 3.6% |
+| 5–10% | 99,515 | 7.2% | 7.4% |
+| 10–15% | 54,523 | 12.3% | 12.5% |
+| 15–20% | 35,184 | 17.3% | 17.3% |
+| 20–30% | 43,846 | 24.5% | 24.3% |
+| 30–40% | 28,510 | 34.7% | 33.4% |
+| 40–50% | 22,176 | 44.8% | 43.1% |
 
-It holds across airports (ORD 29.1% predicted vs 29.7% observed, ATL 25.8% vs 26.1%, DEN 27.4% vs
-27.2%) and airlines.
+It holds across airports (ORD 29.3% predicted vs 29.2% observed, ATL 25.8% vs 26.0%, DEN 28.0% vs
+27.3%) and airlines.
 
 ### Does it beat the rule of thumb at the same slack?
 
@@ -144,14 +146,45 @@ Connections were grouped by slack, then split into fifths by the model's predict
 
 | Slack | Safest fifth missed | Riskiest fifth missed | AUC within group |
 | --- | --- | --- | --- |
-| 0–15 min | 14.0% | 42.1% | 0.65 |
-| 15–30 min | 6.9% | 27.8% | 0.66 |
-| 30–45 min | 5.1% | 21.1% | 0.66 |
-| 45–60 min | 3.9% | 16.1% | 0.66 |
+| 0–15 min | 13.9% | 40.8% | 0.64 |
+| 15–30 min | 7.5% | 28.6% | 0.65 |
+| 30–45 min | 4.9% | 21.1% | 0.66 |
+| 45–60 min | 4.0% | 15.9% | 0.65 |
 | 60–90 min | 2.5% | 12.1% | 0.66 |
 
 At the same cushion, the riskiest connections fail about four times as often as the safest. A
 rule of thumb can't see that difference.
+
+### The portable model on real foreign connections (Brazil)
+
+Brazil publishes every flight, so model B could be tested outside the US for the first time: 454,391
+realistic connections simulated at Brazilian airports, Dec 2025 – Oct 2026, the same way as the US ones.
+The model never saw a Brazilian flight. It was given only what the site would have known beforehand:
+the airport's figure for the same month a year earlier.
+
+| Predictor | Log loss ↓ | Brier ↓ | AUC ↑ |
+| --- | --- | --- | --- |
+| **Model B, airports measured by ANAC** | **0.305** | **0.0899** | **0.915** |
+| Model B, the regional estimates used before | 0.307 | 0.0903 | 0.915 |
+| Slack-only rule fitted on Brazil's own data | 0.316 | 0.0924 | 0.915 |
+
+On average it is right (24.3% predicted, 24.8% missed), and it beats a rule that had the advantage of
+Brazilian data. But the errors have a shape: **it overstates low risks and understates high ones.**
+
+| Predicted | Connections | Average predicted | Actually missed |
+| --- | --- | --- | --- |
+| 2–5% | 105,347 | 3.5% | 2.5% |
+| 5–10% | 98,416 | 7.2% | 4.2% |
+| 10–15% | 48,955 | 12.3% | 8.2% |
+| 15–20% | 29,505 | 17.3% | 13.8% |
+| 20–30% | 34,921 | 24.5% | 22.9% |
+| 30–40% | 21,862 | 34.7% | 37.9% |
+| 40–50% | 16,252 | 44.8% | 54.0% |
+
+So Brazilian connections with a reasonable layover are somewhat safer than the site says. The model is
+unchanged: one country doesn't show that the same correction holds in Europe or Asia. Limits of the
+test: ANAC has no tail numbers, so some pairs continue on the same aircraft, and about 5% of flights
+(mostly foreign airlines) have no planned time and are left out.
 
 ### Rolling-origin experiments (how the final design was chosen)
 
@@ -210,32 +243,57 @@ out of departures operated.
 
   A UK-fitted arrival mapping was rejected: it ran 5.3 points high on the continent (UK arrivals
   really are later), worse than the regional average.
+- **Brazil (measured).** ANAC's flight records reproduce the training definitions exactly, month by month,
+  for 42 airports. The old estimates were too kind to São Paulo: at GRU 23.7% of arrivals were late or
+  cancelled (estimate: 18%) and 29.3% of departures were late (estimate: 20%).
 - **Elsewhere**: Cirium/OAG figures where published, otherwise a regional estimate, labelled as
   such on the site. 125 hubs have hand-written transfer rules; any other airport gets typical
   times and its region's punctuality.
 
 ## Looking up a flight number
 
-Two free sources, neither reliable alone for a future date:
+No free source publishes airlines' future schedules, so the site combines three, best first:
 
-- the last month of US on-time data (route and times, US airlines only, about 3 months old);
-- community flight-tracking routes (route only, worldwide, refreshed on every deploy).
+- **flights tracked last week** (adsb.lol): route and estimated times, worldwide, refreshed weekly;
+- the last month of US on-time data: route and scheduled times, US airlines only, 2–3 months old;
+- community routes (Virtual Radar Server): route only, worldwide.
 
-Measured on real flights (June schedule plus mid-September route data, against what flew in
-September; 150,000 flight-days, US airlines):
+**From tracked flights to usual times.** `pipeline/adsb_events.cpp` finds each airline flight's takeoff
+and landing. Departure is the 25th percentile of the week's takeoffs minus the airport's usual taxi-out;
+arrival is the median landing plus 12 minutes; both to the nearest 5 minutes. Settings were chosen on
+US flights and checked on international flights to and from Brazil, whose real schedules ANAC publishes.
+Flights of 13–19 October 2026 predicted the schedule of the following week:
 
-| Lookup status | Share of flights | Right route, starting airport unknown | Right route, starting airport known |
+| Following week | Right route, start airport known | Found | Both times filled | Departure within 15 / 30 min | Arrival within 15 / 30 min |
+| --- | --- | --- | --- | --- | --- |
+| International, Brazil (1,415 flights) | 98% | 84% | 65% | 79% / 90% | 70% / 87% |
+| US domestic (20,000 flights) | 99% | 96% | 94% | 80% / 89% | 66% / 85% |
+
+A three-month-old US schedule managed 56% within 15 minutes on the same US flights, so tracked times are
+used first. They are estimates, never shown as the schedule, and stay marked "check your booking" until
+confirmed or edited; results say when a time is unconfirmed.
+
+**Trips further ahead are less certain.** Tracked times describe last week, and airlines re-time flights.
+In ANAC's own schedules for international flights (Nov 2024 – Oct 2026):
+
+| Months ahead | Same number still flies the route | Departure within 15 min | Within 30 min |
 | --- | --- | --- | --- |
-| Both sources agree | 28–32% | 75% | 98% |
-| One source only | 11–36% | 55% | 89% |
-| Several candidates (asks you to pick) | 3–59% | true route offered 63% | true route offered 79% |
+| 1 | 82% | 86% | 89% |
+| 3 | 69% | 71% | 77% |
+| 6 | 61% | 49% | 59% |
 
-So the site asks for the starting airport first; each later flight starts where the previous one
-lands. Even on the right route, three-month-old times were within 10 minutes only 56% of the time
-(74% for one-month-old), so schedule times are shown as "check your booking" until confirmed or
-edited, and results note unconfirmed times. Southwest and Allegiant renumber flights at every
-schedule change, so their numbers rarely match. "Paste from your booking" avoids lookups
-altogether; the parser is tested on eight confirmation formats (`pipeline/test_booking.mjs`).
+**Callsigns with letters.** Many flights use one that hides the number (BA 48 flies as BAW48Q, EK 230 as
+UAE93Q). They're matched only when the usual routes leave a single possible answer (`resolve_letters`).
+Tested by hiding numbers already known, for airlines that mix both kinds: 96–97% right when one number is
+left on the route, 99.7% or better if its return flight was also heard, and 87% when the airline flies the
+route once each way, which the form labels "probably". Matches by digits (BAW48Q) can't be tested this way.
+
+**What's missing.** Receivers are volunteers', so coverage is thin in mainland China and parts of South
+America and Africa; there one end is left blank. Flights with letters in the callsign that
+can't be matched (many European short-haul ones) and codeshare numbers aren't found; use the operating
+airline's number.
+"Paste from your booking" avoids lookups altogether; the parser is tested on eight confirmation formats
+(`pipeline/test_booking.mjs`).
 
 ## Known limitations
 
@@ -250,13 +308,14 @@ altogether; the parser is tested on eight confirmation formats (`pipeline/test_b
   stopping on two calm months cut it to 19 trees. The quality gate caught that; with a fixed 150
   rounds of simpler trees the band is calibrated (6.7% vs 6.8%). Live weather and FAA alerts help
   within a day or two.
-- **Outside the US**, flight-level history isn't available, so the portable model hasn't been
-  tested on real foreign connections yet (Brazil's flight-level data would allow it). Foreign
-  airports use airport-level punctuality: measured monthly for 24 UK airports, published levels
-  for about 30 more, EUROCONTROL-based estimates for 56 European airports, regional estimates
-  elsewhere. The confidence label says so.
-- **Flight-number lookup** for future dates relies on months-old schedules and crowd-sourced
-  routes; see "Looking up a flight number" for how often it's right.
+- **Outside the US**, the portable model has been tested on real connections only in Brazil (above).
+  Foreign airports use airport-level punctuality: measured monthly for 24 UK and 42 Brazilian airports,
+  published levels for about 30 more, EUROCONTROL-based estimates for 56 European airports, regional
+  estimates elsewhere. The confidence label says so.
+- **Transfer rules for 57 of the 125 hubs** (added 18 December 2026) were written from general knowledge
+  and haven't been checked against airport or airline sources yet.
+- **Flight-number lookup** fills in estimates, less reliable the further ahead the trip is; see "Looking up
+  a flight number".
 - **Different-airport connections** (e.g., LGA to JFK) aren't supported.
 
 ## Keeping it current
@@ -266,6 +325,6 @@ BTS refuses connections from cloud servers, so a scheduled job on a home compute
 new month. That starts the **Update model** workflow: weather history, rebuild, retrain, backtest,
 parity and behaviour checks, then a quality gate. The gate blocks deploying a model that doesn't
 beat the baselines, is miscalibrated, or is clearly worse than the deployed one. Live weather and
-FAA status refresh hourly regardless. The same workflow refreshes the UK CAA and EUROCONTROL data
+FAA status refresh several times a day regardless. The same workflow refreshes the UK CAA, EUROCONTROL and ANAC data
 (falling back to the last good copy if a source changes), and every deploy refreshes the
-flight-number routes.
+flight-number routes. The **Flight times** workflow rebuilds the usual flight times every Tuesday.
