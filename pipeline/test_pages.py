@@ -61,9 +61,23 @@ def wait(expr, what, secs=40):
 
 
 def fits(page):
-    # nothing wider than the screen, and nothing tappable that is too small for a finger
+    # nothing wider than the screen, no text cut off or lying over other text
     w = js("return [document.documentElement.scrollWidth, document.documentElement.clientWidth]")
     check(w[0] <= w[1], f"{page}: fits the screen ({w[0]} of {w[1]} px)")
+    bad = js("""const out = [], W = document.documentElement.clientWidth;
+        const el = [...document.querySelectorAll('main h1, main h2, main h3, main p, main li, main .fact, main .legend, main .zoom, main .regions, main .tile, main .gcard, main .sign, main label, .masthead a')].filter(e => e.offsetParent && e.getClientRects().length);
+        const box = el.map(e => e.getBoundingClientRect());
+        el.forEach((e, i) => { const r = box[i];
+          if ((r.right > W + 1 || r.left < -1) && !e.closest('.regions')) out.push('off screen: ' + e.textContent.trim().slice(0, 30));
+          for (let j = i + 1; j < el.length; j++) { const q = box[j], f = el[j];
+            if (e.contains(f) || f.contains(e) || e.classList.contains('regions') || f.classList.contains('regions')) continue;
+            const x = Math.min(r.right, q.right) - Math.max(r.left, q.left), y = Math.min(r.bottom, q.bottom) - Math.max(r.top, q.top);
+            if (x > 3 && y > 3 && !(e.matches('.legend') && f.matches('.zoom')) && !(f.matches('.legend') && e.matches('.zoom')))
+              out.push(`overlap ${Math.round(x)}x${Math.round(y)}: ` + e.textContent.trim().slice(0, 25) + ' / ' + f.textContent.trim().slice(0, 25)); } });
+        const z = document.querySelector('.zoom'); if (z) for (const s of document.querySelectorAll('.legend > span')) { const a = z.getBoundingClientRect(), b = s.getBoundingClientRect();
+          if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1) out.push('zoom covers legend'); }
+        return out.slice(0, 6);""")
+    check(not bad, f"{page}: nothing overlaps or runs off the screen {bad or ''}")
 
 
 print(kind, js("return navigator.userAgent"), js("return [innerWidth, innerHeight, devicePixelRatio]"))
@@ -77,8 +91,13 @@ for r in ("na", "eu", "as", "me", "oc", "la", "world"):
     b = d.find_element(By.CSS_SELECTOR, f".regions [data-r={r}]")
     js("arguments[0].scrollIntoView({block:'nearest',inline:'center'})", b)
     time.sleep(0.3)
+    js("""window.__ev = []; if (!window.__l) { window.__l = 1; for (const t of ['touchstart', 'pointerdown', 'pointercancel', 'click'])
+        document.addEventListener(t, e => { const p = e.touches?.[0] || e; __ev.push(t + '@' + Math.round(p.clientX) + ',' + Math.round(p.clientY) + ' ' + (e.target.closest?.('button')?.textContent || e.target.nodeName)); }, true); }""")
+    box = js("const r = arguments[0].getBoundingClientRect(); return [r.x, r.y, r.width, r.height, scrollY, innerWidth, visualViewport.offsetTop, visualViewport.scale].map(Math.round)", b)
     b.click()
     time.sleep(0.9)
+    if b.get_attribute("aria-pressed") != "true":
+        print("     tap went elsewhere: button", box, "events", js("return __ev"), flush=True)
     check(b.get_attribute("aria-pressed") == "true", f"{r}: button is on")
     seen[r] = js("return ['#facts','#boards','#nat','#boards-h'].map(q => document.querySelector(q).innerText).join('|')")
     # every airport linked below the map is one of the dots still lit on it
