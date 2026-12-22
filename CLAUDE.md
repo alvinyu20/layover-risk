@@ -149,6 +149,9 @@ BTS refuses connections from cloud servers, so downloads run on Alvin's computer
   EUROCONTROL seasonality, 56 more European airports estimated from EUROCONTROL.
 - Airport grades (2026-12-21): 199 transfer (177 US, 22 foreign hubs), 204 comfort. AirHelp's terms neither allow nor forbid
   reuse; Alvin chose to go ahead with letters only, credited (from chats).
+- First visit (2026-12-22, Alvin chose this over a popup): `welcome()` in `app.js` shows "New here? See a real trip" above the form for the first hour
+  after a browser's first visit, until used, closed or a trip is checked (localStorage `layover-risk-welcome`). It runs the example with three
+  labels (`addTips()`, class `.guide`; `.tip` is the map tooltip) and ends on "Now try yours".
 - No API keys and nothing paid. Alvin ruled out paid lookups on 2026-12-21 (from chats).
 
 - UI refresh (2026-12-22, ideas picked by Alvin): tickets, folding form, timeline, full-width maps, reveal, page transitions, share card,

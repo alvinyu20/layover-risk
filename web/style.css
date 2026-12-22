@@ -604,3 +604,13 @@ a.fact:hover .fact-code { text-decoration: underline; text-decoration-thickness:
 .rec-months td:not(:first-child), .rec-months th:not(:first-child) { text-align: right; } .rec-months b { font-family: var(--cond); font-size: 1.3rem; }
 .rec-notes { margin: var(--s3) 0 0; padding-left: 1.1rem; display: grid; gap: var(--s2); max-width: 40rem; }
 @media (max-width: 620px) { .rec-top { grid-template-columns: 1fr 1fr; padding: var(--s4); gap: var(--s4); } .rec-top p { grid-column: 1 / -1; } .rec-rows li { grid-template-columns: 4.2rem 1fr 5.6rem; gap: var(--s3); } }
+
+/* first visit: one line above the form, then three labels on the example's result */
+.new-here { display: flex; align-items: center; gap: var(--s2); margin-bottom: var(--s5); padding: var(--s1) var(--s1) var(--s1) var(--s4); background: var(--white); border-radius: 10px; }
+.new-here[hidden] { display: none; }
+.new-here #tour { display: inline-flex; align-items: center; gap: 0.3rem; min-height: 2.75rem; font-size: 1rem; } .new-here #tour .ic { width: 1rem; height: 1rem; }
+.new-here .icon-btn { margin-left: auto; }
+.guide { position: relative; width: fit-content; margin: 0 0 var(--s4); padding: 0.45rem 0.8rem; background: var(--ink); color: var(--white); border-radius: 8px; font-size: 0.95rem; line-height: 1.35; }
+.guide::after { content: ""; position: absolute; left: 1.2rem; bottom: -0.35rem; width: 0.8rem; height: 0.8rem; background: inherit; transform: rotate(45deg); border-radius: 2px; }
+#try-yours { margin-top: var(--s6); }
+@media (prefers-reduced-motion: no-preference) { .guide { animation: guide 320ms 900ms cubic-bezier(.2,.8,.2,1) both; } @keyframes guide { from { transform: translateY(-6px); opacity: 0; } to { transform: none; opacity: 1; } } }

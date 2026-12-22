@@ -473,7 +473,7 @@ function flap(el, text) {
 }
 
 // ------------------------------------------------------------------ scoring
-async function run(e) {
+async function run(e, tour = false) {
   e?.preventDefault();
   const err = $("#form-error");
   err.hidden = true;
@@ -503,6 +503,8 @@ async function run(e) {
     }
     last = { results, R };
     render(results);
+    welcomeDone();
+    if (tour) addTips();
     drawTripbar(last);
     if (location.hash !== "#result") history.pushState(null, "", "#result");      // Back returns to the form
     setView("result");
@@ -514,6 +516,46 @@ async function run(e) {
   } finally {
     btn.disabled = false; btn.textContent = "Check my connections";
   }
+}
+
+// ------------------------------------------------------------------ first visit
+// One line above the form offers a labelled example. It shows for the first hour after the first visit, until it's used,
+// closed or a trip is checked. Browsers that block storage show it each time, which does no harm.
+const WELCOME = "layover-risk-welcome";
+function welcome() {
+  let v = null;
+  try { v = localStorage.getItem(WELCOME); if (!v) localStorage.setItem(WELCOME, Date.now()); } catch { /* storage blocked */ }
+  if (v && !(Date.now() - v < 36e5)) return;
+  $("#tour").innerHTML = `See a real trip ${icon("arrow")}`;
+  $("#tour-no").innerHTML = icon("close");
+  $("#new-here").hidden = false;
+  $("#tour-no").addEventListener("click", welcomeDone);
+  $("#trip").addEventListener("input", () => { $("#new-here").hidden = true; }, { once: true });      // the example would wipe what they've typed
+  $("#tour").addEventListener("click", async (e) => {
+    const b = e.currentTarget;
+    b.disabled = true;
+    try { await loadExample(); await run(null, true); } catch (ex) { console.error(ex); }      // a failed load is explained in the footer
+    b.disabled = false;
+  });
+}
+function welcomeDone() {
+  $("#new-here").hidden = true;
+  try { localStorage.setItem(WELCOME, "done"); } catch { /* storage blocked */ }
+}
+
+/** Three labels on the example's result, and a way on to the traveller's own trip. */
+function addTips() {
+  const el = $("#results .conn");
+  const tip = (at, where, text) => at?.insertAdjacentHTML(where, `<p class="guide">${text}</p>`);
+  tip($(".sign", el), "beforebegin", "<b>Your odds</b> of missing the second flight. Lower is better.");
+  tip($(".tl h3", el), "afterend", $(".tl-bar .spare", el) ? "<b>Your spare time</b> is the white part." : "<b>Your time to change planes</b>, step by step.");
+  tip($(".drivers", el), "beforebegin", "<b>What's behind it.</b> Blue helps you, magenta hurts.");
+  $(".conn-side", el).insertAdjacentHTML("beforeend", `<button type="button" class="primary" id="try-yours">Now try yours</button>`);
+  $("#try-yours").addEventListener("click", () => {
+    $("#legs").innerHTML = ""; $("[name=start]").value = "";
+    addLeg(); addLeg();
+    if (location.hash === "#result") history.back(); else { setView("form"); drawHero(); }
+  });
 }
 
 // ------------------------------------------------------------------ rendering
@@ -716,6 +758,7 @@ async function boot() {
   $("#you").innerHTML = YOU.map(([k, ic, l]) => `<label class="chip"><input type="checkbox" name="${k}">${icon(ic)}<span>${l}</span></label>`).join("");
   $("#paste-open").innerHTML = `${icon("ticket")}<span>Paste<span class="wide"> from your</span> booking</span>`;
   addLeg(); addLeg();
+  welcome();
   const start = $("[name=start]");
   start.addEventListener("input", () => {
     start.value = start.value.toUpperCase().replace(/[^A-Z]/g, "");
