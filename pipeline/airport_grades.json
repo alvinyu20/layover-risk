@@ -1,5 +1,5 @@
 {
- "_about": "Sources for the airport letter grades (see docs/METHODOLOGY.md, 'Airport grades'). comfort: our letters, on a curve, from the average of the Experience and Facilities & Comfort scores in the AirHelp Score 2026 passenger survey; AirHelp's own scores are not reproduced here, on purpose. comfort_top: the ten best of the airports on the site, in order. transfer: shortest international-to-international connection on one ticket, in minutes, as published: [minutes, who says so, link, note]. Leave an airport out rather than guess.",
+ "_about": "Sources for the airport letter grades (see docs/METHODOLOGY.md, 'Airport grades'). comfort: our letters, on a curve, from the average of the Experience and Facilities & Comfort scores in the AirHelp Score 2026 passenger survey; AirHelp's own scores are not reproduced here, on purpose. comfort_top: the ten best of the airports on the site, in order, worldwide and for each region of the Airports page. transfer: shortest international-to-international connection on one ticket, in minutes, as published: [minutes, who says so, link, note]. Leave an airport out rather than guess.",
  "checked": "2026-12-21",
  "comfort_src": {
   "name": "AirHelp Score 2026",
@@ -12,18 +12,88 @@
   "D": "ACE AGP BGO BGY BLQ BTS CEB COK CTG CUZ ECN EIN EWR FLL FUE HAM IBZ ISB KHI LHE LIS LUX MAN MCI MEL MNL MSP NTE POA PUJ RHO SPU STN STR TFN TFS TRN YUL ZAG",
   "F": "BGI CMB CRL FNC HER HRG OTP PER TIA TRD TUN"
  },
- "comfort_top": [
-  "SIN",
-  "DXB",
-  "DOH",
-  "HYD",
-  "RUH",
-  "BNA",
-  "KIX",
-  "CPT",
-  "REC",
-  "JED"
- ],
+ "comfort_top": {
+  "world": [
+   "SIN",
+   "DXB",
+   "DOH",
+   "HYD",
+   "RUH",
+   "BNA",
+   "KIX",
+   "CPT",
+   "REC",
+   "JED"
+  ],
+  "na": [
+   "BNA",
+   "RSW",
+   "LAS",
+   "BWI",
+   "CHS",
+   "TPA",
+   "SAT",
+   "PDX",
+   "CLT",
+   "BOS"
+  ],
+  "eu": [
+   "KEF",
+   "WAW",
+   "LCY",
+   "GVA",
+   "ZRH",
+   "LPA",
+   "AMS",
+   "IST",
+   "VLC",
+   "TLS"
+  ],
+  "as": [
+   "SIN",
+   "HYD",
+   "KIX",
+   "BLR",
+   "HND",
+   "NRT",
+   "PKX",
+   "HKG",
+   "DEL",
+   "BOM"
+  ],
+  "me": [
+   "DXB",
+   "DOH",
+   "RUH",
+   "CPT",
+   "JED",
+   "BAH",
+   "AUH",
+   "MCT",
+   "JNB",
+   "NBO"
+  ],
+  "oc": [
+   "CHC",
+   "SYD",
+   "BNE",
+   "AKL",
+   "MEL",
+   "PER"
+  ],
+  "la": [
+   "REC",
+   "FOR",
+   "VCP",
+   "SDU",
+   "FLN",
+   "PTY",
+   "CNF",
+   "CWB",
+   "GRU",
+   "BEL"
+  ]
+ },
  "transfer": {
   "VIE": [
    30,

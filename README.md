@@ -23,7 +23,7 @@ routes, and times from an old schedule are flagged until you check them against 
   passport control, transfer security, US preclearance, entry and bag-recheck rules). Every score
   shows its confidence level.
 
-The **Airports** page is a world map of every airport the site knows, with top-10 boards (most and
+The **Airports** page is a world map of every airport the site knows, with top-10 boards for the region you pick (most and
 least punctual, hardest to connect, stormiest, foggiest and more). Airports also get letter grades for transfers and comfort. Each airport has its own page:
 delays by hour, the best time of day to connect, a three-year trend, delay causes, a weather year,
 its top routes on a map and, for international hubs, what a connection there involves.

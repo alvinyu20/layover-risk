@@ -66,7 +66,8 @@ Other: `common.py` (time zones, holidays, aggregates), `experiments.py` (rolling
 
 Site (`web/`, plain ES modules): `index.html`+`js/app.js` (check a connection: start airport, flight
 cards, `engine.findFlight` lookup (tracked last week > US schedule > usual route) with status match/check/pick/none, paste via `js/booking.js`), `airports.html`+
-`js/airports.js`, `airport.html`+`js/airport.js`. `js/engine.js` rebuilds the training features
+`js/airports.js` (the region buttons filter everything: `show(region)` builds map, tiles, top 10s and charts from `airport_stats.json`;
+estimated on-time figures are never ranked; region kept in the URL hash), `airport.html`+`js/airport.js`. `js/engine.js` rebuilds the training features
 exactly as `build_dataset.py` does and scores; `js/gbm.js` is the LightGBM tree evaluator;
 `js/transfer.js` the transfer-time model (ranges sourced in METHODOLOGY); `js/map.js`/`geo.js`
 Equal Earth map; `js/charts.js`, `js/ui.js` (icons, colours, formatting); `style.css`.
@@ -85,8 +86,11 @@ python test_parity.py ../models ../out ../web
 (cd ../web && python -m http.server 8765 &) ; node test_scenarios.mjs http://localhost:8765
 python gate.py ../models/report.json <previous web/data/meta.json>
 ```
-Which checks to run: JS-only UI change -> `node --check` the file and view the page via
-`python -m http.server` in `web/`. Change to `findFlight` -> `test_lookup.mjs`. Change to `engine.js`, `transfer.js` or `gbm.js` -> run
+Which checks to run: any page change -> look at it on desktop AND on an iPhone, always both (Alvin asked for this).
+`.github/workflows/pages-check.yml` ("Pages check") does it on every push that touches the pages, on any branch: it runs
+`test_pages.py` in desktop Chrome and in Safari on Apple's iPhone simulator (free, public repo). Push to a branch first, then main.
+Its screenshots are attached to the run; a cloud session may not be able to download them, so read the log. Real finger taps
+aren't covered: the simulator stalls touches there, so buttons are pressed from inside the page. Change to `findFlight` -> `test_lookup.mjs`. Change to `engine.js`, `transfer.js` or `gbm.js` -> run
 `test_scenarios.mjs` (needs only the committed `web/`); `gbm.js` also `test_parity.py` (needs
 `models/` and `out/` from a rebuild). Feature or model change -> full chain above.
 Full rebuild is heavy (the workflow allows 340 min); prefer letting Update model do it.
@@ -145,7 +149,9 @@ BTS refuses connections from cloud servers, so downloads run on Alvin's computer
 - Australia BITRE isn't ingested: `www.bitre.gov.au` is allowed, but connections from the session fail or
   time out (2026-12-21). It would need a download from Alvin's Mac.
 - 57 of the 125 hubs (added 2026-12-18) have transfer rules written from general knowledge, not source-checked.
-- Mobile layout was checked only in Chrome's phone mode, not on a real iPhone.
+- Phone layout is checked in Safari on the iPhone simulator, not on a physical iPhone.
+- Outside the US the Airports page has no cancellation, taxi or weather lists; Asia, Middle East & Africa and Oceania have no
+  on-time lists either. Weather could be added: IEM has foreign METARs, but the host is blocked in cloud sessions.
 - Non-US airports without measured data use regional estimates. Different-airport connections
   (e.g. LGA-JFK) aren't supported.
 - Transfer times are modelled, not measured; airline holds only partly visible; cancellation

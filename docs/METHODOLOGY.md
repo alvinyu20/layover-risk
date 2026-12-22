@@ -273,6 +273,9 @@ Our own transfer-time model isn't used: it puts 124 of 125 foreign hubs within 5
 published. The survey averages roughly 50 ratings per airport, so neighbouring letters are close: in a simulation with
 that much sampling noise (assuming ratings spread by 1.8 points), 63% of airports kept their letter and 99% stayed within one.
 
+On the Airports page, on-time lists rank only measured or published figures at large airports (US from 20,000 departures a year,
+UK and Brazil from 30,000 measured arrivals, ACI EUROPE and Cirium hubs). Regions with fewer than six such airports get no on-time list.
+
 Sources and check dates: `pipeline/airport_grades.json`. The letters are worked out by `pipeline/grades.py`.
 
 ## Looking up a flight number

@@ -1,0 +1,55 @@
+name: Pages check
+
+# Opens every page in desktop Chrome and in Safari on Apple's iPhone simulator, and keeps the screenshots.
+# Runs on each push that touches the pages; the site deploys separately.
+
+on:
+  push:
+    paths: ["web/*.html", "web/style.css", "web/js/**", "pipeline/test_pages.py", ".github/workflows/pages-check.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chrome, iphone]
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install -q selenium
+      - name: Start an iPhone
+        if: matrix.browser == 'iphone'
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python -c '
+          import json, sys
+          d = json.load(sys.stdin)["devices"]
+          p = [(k, x["name"], x["udid"]) for k in sorted(d) if "iOS" in k for x in d[k] if x["name"].startswith("iPhone 1") and "Pro" not in x["name"] and "Plus" not in x["name"]]
+          print(p[-1], file=sys.stderr); print(p[-1][2])')
+          xcrun simctl boot "$UDID"; xcrun simctl bootstatus "$UDID" -b
+          echo "SIM_UDID=$UDID" >> "$GITHUB_ENV"
+          sudo safaridriver --enable
+          nohup safaridriver -p 4444 > /tmp/safaridriver.log 2>&1 &
+          for i in $(seq 1 20); do curl -s -m 5 http://127.0.0.1:4444/status && break; sleep 3; done
+          cat /tmp/safaridriver.log
+      - name: Check the pages
+        run: |
+          (cd web && python -m http.server 8765 >/dev/null 2>&1 &) ; sleep 2
+          python -u pipeline/test_pages.py ${{ matrix.browser }} http://localhost:8765 shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shots-${{ matrix.browser }}
+          path: shots
+          retention-days: 14

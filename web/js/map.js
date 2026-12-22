@@ -8,6 +8,8 @@ const REGIONS = {
   eu: [[-25, 34], [42, 70]],
   as: [[60, -12], [150, 52]],
   la: [[-115, -56], [-32, 30]],
+  me: [[-20, -36], [62, 42]],
+  oc: [[112, -48], [179, -8]],
 };
 
 export function boundsFor(world, lonlats, pad = 0.12) {
@@ -56,6 +58,14 @@ export class WorldMap {
     this.rescale();
   }
 
+  /** Fade and switch off the dots that fail the test. */
+  filter(keep) {
+    for (const c of this.svg.querySelectorAll(".dots circle")) {
+      const on = keep(this.dots[+c.dataset.i].code);
+      c.classList.toggle("off", !on); c.setAttribute("tabindex", on && this.onClick ? 0 : -1);
+    }
+  }
+
   setArcs(list) {
     // list: [{from:[lon,lat], to:[lon,lat], color, width}]
     this.svg.querySelector(".arcs").innerHTML = list.map((a) =>
@@ -93,7 +103,7 @@ export class WorldMap {
   view(box, animate = true) {
     const from = [...this.vb];
     // match the container aspect so zooming never distorts
-    const ar = this.world.h / this.world.w;
+    const ar = this.ar ?? this.world.h / this.world.w;
     let [x, y, w, h] = box;
     if (h / w > ar) { const nw = h / ar; x -= (nw - w) / 2; w = nw; } else { const nh = w * ar; y -= (nh - h) / 2; h = nh; }
     const to = [x, y, w, h];
@@ -136,6 +146,8 @@ export class WorldMap {
       this.vb = [start[2][0] - dx * s, start[2][1] - dy * s, start[2][2], start[2][3]];
       this.apply();
     });
+    // a vertical swipe on a phone scrolls the page: the browser then cancels the pointer
+    addEventListener("pointercancel", () => { start = null; this.dragged = false; });
     addEventListener("pointerup", () => { start = null; setTimeout(() => { this.dragged = false; }, 0); });
   }
 }
