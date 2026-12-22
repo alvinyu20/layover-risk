@@ -14,7 +14,7 @@ export function delayClock(host, values, { size = 300, label = "late departures"
     const a0 = ((h / 24) * 360 - 90 + 1.2) * Math.PI / 180, a1 = (((h + 1) / 24) * 360 - 90 - 1.2) * Math.PI / 180;
     const rr = r0 + (r1 - r0) * (v / vmax);
     const p = (a, r) => `${(cx + r * Math.cos(a)).toFixed(1)},${(cy + r * Math.sin(a)).toFixed(1)}`;
-    return `<path data-h="${h}" d="M${p(a0, r0)} L${p(a0, rr)} A${rr},${rr} 0 0 1 ${p(a1, rr)} L${p(a1, r0)} A${r0},${r0} 0 0 0 ${p(a0, r0)}Z" fill="${seqColor(v / vmax)}"/>`;
+    return `<path data-h="${h}" d="M${p(a0, r0)} L${p(a0, rr)} A${rr},${rr} 0 0 1 ${p(a1, rr)} L${p(a1, r0)} A${r0},${r0} 0 0 0 ${p(a0, r0)}Z" fill="${h === worst ? C.miss : seqColor(v / vmax)}"/>`;
   }).join("");
   const ticks = [0, 6, 12, 18].map((h) => {
     const a = (h / 24) * 2 * Math.PI - Math.PI / 2, r = r1 + 12;
@@ -65,7 +65,7 @@ export function lineChart(host, series, labels, { height = 180, fmt = (v) => pct
 
 /** Strip plot: every major airport as a dot on one axis, this one highlighted. lowerIsBetter flips the reading. */
 export function strip(host, values, highlight, { fmt = (v) => pct(v), lowerIsBetter = false, better = "better", worse = "worse" } = {}) {
-  const w = W(host, 240, 520), h = 54, m = { l: 8, r: 8 };
+  const w = W(host, 130, 520), h = 54, m = { l: 8, r: 8 };
   const vals = Object.values(values).filter((v) => v != null);
   const lo = Math.min(...vals), hi = Math.max(...vals);
   const x = (v) => m.l + ((v - lo) / (hi - lo || 1)) * (w - m.l - m.r);
@@ -78,8 +78,8 @@ export function strip(host, values, highlight, { fmt = (v) => pct(v), lowerIsBet
     <text x="${m.l}" y="${h - 4}" class="axislbl">${esc(leftLbl)} ${fmt(lo)}</text><text x="${w - m.r}" y="${h - 4}" text-anchor="end" class="axislbl">${fmt(hi)} ${esc(rightLbl)}</text></svg>`;
 }
 
-/** 12 small monthly bars. */
-export function monthBars(host, values, { color = C.route, unit = "h", fmt = null, label = null } = {}) {
+/** 12 small monthly bars: grey, with the highest month in colour (and the lowest in blue if markLow). */
+export function monthBars(host, values, { color = C.miss, markLow = false, unit = "h", fmt = null, label = null } = {}) {
   const top = label ? 16 : 0;
   const w = W(host, 200, 360), h = 70 + top, bw = (w - 4) / 12;
   const raw = values;
@@ -91,7 +91,7 @@ export function monthBars(host, values, { color = C.route, unit = "h", fmt = nul
   host.innerHTML = `<svg viewBox="0 0 ${w} ${h}" class="mbars" role="img">${values.map((v, i) => {
     const bh = Math.max(1, (v / mx) * (h - 18 - top));
     const lab = label && (i === hi || i === lo) ? `<text x="${2 + i * bw + bw / 2}" y="${h - 18 - bh}" text-anchor="middle" class="axislbl strong">${label(raw[i])}</text>` : "";
-    return `<rect data-i="${i}" x="${2 + i * bw + 1}" y="${h - 14 - bh}" width="${bw - 2}" height="${bh}" rx="2" fill="${color}"/>${lab}<text x="${2 + i * bw + bw / 2}" y="${h - 2}" text-anchor="middle" class="axislbl">${M[i]}</text>`;
+    return `<rect data-i="${i}" x="${2 + i * bw + 1}" y="${h - 14 - bh}" width="${bw - 2}" height="${bh}" rx="2" fill="${i === hi && v > 0 ? color : markLow && i === lo ? C.route : C.quiet}"/>${lab}<text x="${2 + i * bw + bw / 2}" y="${h - 2}" text-anchor="middle" class="axislbl">${M[i]}</text>`;
   }).join("")}</svg>`;
   const names = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   for (const r of host.querySelectorAll("rect")) {

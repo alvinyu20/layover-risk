@@ -71,12 +71,12 @@ def fits(page):
     w = js("return [document.documentElement.scrollWidth, document.documentElement.clientWidth]")
     check(w[0] <= w[1], f"{page}: fits the screen ({w[0]} of {w[1]} px)")
     bad = js("""const out = [], W = document.documentElement.clientWidth;
-        const el = [...document.querySelectorAll('main h1, main h2, main h3, main p, main li, main .fact, main .legend, main .zoom, main .regions, main .tile, main .gcard, main .sign, main label, .masthead a')].filter(e => e.offsetParent && e.getClientRects().length);
+        const el = [...document.querySelectorAll('main h1, main h2, main h3, main p, main li, main .fact, main .legend, main .zoom, main .regions, main .tile, main .gcard, main .sign, main .tripbar, main .ticket, main .go-bar .primary, main .tl-bar, main summary, main label, .masthead a')].filter(e => e.offsetParent && e.getClientRects().length);
         const box = el.map(e => e.getBoundingClientRect());
         el.forEach((e, i) => { const r = box[i];
           if ((r.right > W + 1 || r.left < -1) && !e.closest('.regions')) out.push('off screen: ' + e.textContent.trim().slice(0, 30));
           for (let j = i + 1; j < el.length; j++) { const q = box[j], f = el[j];
-            if (e.contains(f) || f.contains(e) || e.classList.contains('regions') || f.classList.contains('regions')) continue;
+            if (e.contains(f) || f.contains(e) || e.classList.contains('regions') || f.classList.contains('regions') || e.closest('.go-bar, .tripbar') || f.closest('.go-bar, .tripbar')) continue;
             const x = Math.min(r.right, q.right) - Math.max(r.left, q.left), y = Math.min(r.bottom, q.bottom) - Math.max(r.top, q.top);
             if (x > 3 && y > 3 && !(e.matches('.legend') && f.matches('.zoom')) && !(f.matches('.legend') && e.matches('.zoom')))
               out.push(`overlap ${Math.round(x)}x${Math.round(y)}: ` + e.textContent.trim().slice(0, 25) + ' / ' + f.textContent.trim().slice(0, 25)); } });
@@ -132,20 +132,55 @@ for c in ("SEA", "SIN", "NRT"):
     fits(c)
     shot(f"airport_{c}")
 
-# ---- check a connection
+# ---- check a connection: form -> tickets -> result -> back
 d.get(base + "/index.html")
 wait("document.querySelector('#example')", "index: form drawn")
-time.sleep(1.5)
+wait("document.querySelector('#hero-map .labels text')", "index: map drawn")
+time.sleep(1)
 fits("index form")
 shot("index_form")
 js("document.querySelector('#example').click()")
-time.sleep(2)
-if not js("return !!document.querySelector('.conn')"):
-    js("document.querySelector('#go').click()")
+wait("document.querySelectorAll('.leg.is-ticket').length === 2", "the example's flights fold into tickets")
+fits("index tickets")
+shot("index_tickets")
+press(d.find_element(By.CSS_SELECTOR, ".ticket"))
+time.sleep(0.4)
+check(js("return document.querySelector('.leg-edit').offsetParent !== null && !document.querySelector('.leg').classList.contains('is-ticket')"), "tapping a ticket opens its fields")
+one_line = js("const a = document.querySelector('.f-code input').getBoundingClientRect(), b = document.querySelector('.f-date input').getBoundingClientRect(); return Math.abs(a.top - b.top) < 6 && b.left >= a.right - 1")
+check(one_line, "flight number and date share a line")
+fits("index editing a ticket")
+if kind == "iphone":
+    js("scrollTo(0, 0)")
+    time.sleep(0.4)
+    b = js("const r = document.querySelector('#go').getBoundingClientRect(); return [r.top, r.bottom, visualViewport.height]")
+    check(b[0] > 0 and b[1] <= b[2] + 1, f"the Check button is pinned on screen {b}")
+press(d.find_element(By.CSS_SELECTOR, "#go"))
 wait("document.querySelector('.conn .hubg')", "index: example gives a result with the hub's grades")
-time.sleep(1.5)
+time.sleep(2.2)
+check(js("return document.body.dataset.view === 'result' && document.querySelector('.itinerary').offsetParent === null"), "the form folds away")
+check(js("const p = document.querySelector('.pct'); return p.textContent === p.dataset.v + '%'"), "the number settles on the right value")
+r = js("return document.querySelector('.sign').getBoundingClientRect().top + scrollY")
+check(r < js("return innerHeight"), f"the answer is on the first screen (at {r:.0f} px)")
+bar = js("""const b = document.querySelector('.tl-bar').getBoundingClientRect().width, parts = [...document.querySelectorAll('.tl-bar')][0].querySelectorAll('i');
+    const mins = [...parts].map(p => parseFloat(p.style.flexGrow)), w = [...parts].map(p => p.getBoundingClientRect().width), tot = mins.reduce((a, c) => a + c, 0);
+    return Math.max(...mins.map((m, i) => Math.abs(w[i] / b - m / tot)))""")
+check(bar < 0.02, f"the layover bar is to scale (off by {bar:.3f})")
 fits("index result")
 shot("index_result")
+js("document.querySelector('.more-detail summary').click()")
+time.sleep(0.8)
+check(js("return document.querySelectorAll('.more-detail .chart svg').length") == 2, "More detail opens with its charts")
+fits("index more detail")
+shot("index_more")
+card = d.execute_async_script("""const done = arguments[0]; import('./js/share.js').then(async m => {
+    const e = await import('./js/engine.js'), g = new e.Engine(); await g.load('.'); const w = await (await fetch('data/world.json')).json();
+    const R = [{origin: 'SEA', dest: 'LHR', date: '2027-01-12', carrier: 'BA', number: '48'}, {origin: 'LHR', dest: 'SIN', date: '2027-01-13', carrier: 'BA', number: '15'}];
+    const c = await m.drawCard({R, results: [{I: R[0], O: R[1], r: {pMiss: .058, L: 90, tMedian: 60}}]}, g, w); done([c.width, c.height, c.toDataURL('image/png').length]); }).catch(x => done(String(x)))""")
+check(isinstance(card, list) and card[0] == 1080 and card[2] > 50000, f"the share card draws {card}")
+press(d.find_element(By.CSS_SELECTOR, "#edit"))
+time.sleep(1)
+check(js("return document.body.dataset.view === 'form' && document.querySelectorAll('.leg').length === 2"), "Edit brings the flights back")
+check(js("return document.querySelector('link[rel=apple-touch-icon]') && document.querySelector('link[rel=manifest]') ? true : false"), "home-screen icon is linked")
 small = js("""return [...document.querySelectorAll('input, select, textarea')].filter(e => e.offsetParent && parseFloat(getComputedStyle(e).fontSize) < 16).map(e => e.name || e.id)""")
 check(not small or kind != "iphone", f"no field makes the iPhone zoom in when tapped {small or ''}")
 d.quit()

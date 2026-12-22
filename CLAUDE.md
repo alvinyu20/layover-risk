@@ -1,6 +1,6 @@
 # CLAUDE.md: Layover Risk Scorer
 
-Agent entry point. Last reviewed 2026-12-21. Lines marked
+Agent entry point. Last reviewed 2026-12-22. Lines marked
 "(from chats)" come from Alvin's past conversations, not from the code.
 
 ## Purpose and scope
@@ -64,8 +64,9 @@ Other: `common.py` (time zones, holidays, aggregates), `experiments.py` (rolling
 `intl_data.json` (hand-curated: 125 international hubs, carriers, Schengen, US CBP/preclearance rules,
 `country_region`).
 
-Site (`web/`, plain ES modules): `index.html`+`js/app.js` (check a connection: start airport, flight
-cards, `engine.findFlight` lookup (tracked last week > US schedule > usual route) with status match/check/pick/none, paste via `js/booking.js`), `airports.html`+
+Site (`web/`, plain ES modules): `index.html`+`js/app.js` (check a connection: two views, `body[data-view=form|result]`, with the result at
+`#result` so Back returns to the form; finished flights fold into tickets (`fold`/`settle`); `timeline()` draws the layover to scale; charts,
+backup flights and weather sit under "More detail"; `js/share.js` draws the share picture on a canvas): start airport, flight cards, `engine.findFlight` lookup (tracked last week > US schedule > usual route) with status match/check/pick/none, paste via `js/booking.js`), `airports.html`+
 `js/airports.js` (the region buttons filter everything: `show(region)` builds map, tiles, top 10s and charts from `airport_stats.json`;
 estimated on-time figures are never ranked; region kept in the URL hash), `airport.html`+`js/airport.js`. `js/engine.js` rebuilds the training features
 exactly as `build_dataset.py` does and scores; `js/gbm.js` is the LightGBM tree evaluator;
@@ -117,12 +118,17 @@ BTS refuses connections from cloud servers, so downloads run on Alvin's computer
 - Models are monotonic: risk never rises with a longer layover or falls with a longer required transfer.
 - Model outputs in `web/model` and `web/data` are generated; normally only the Update model
   workflow commits them. Don't hand-edit (except `intl_data.json` source, then re-export).
+- Maps run edge to edge behind the headline: `WorldMap({fill: true})` takes its height from CSS, `view(box, animate, inset)` keeps the route clear
+  of text, `placeLabels()` keeps labels off the route lines. Charts are grey with one coloured bar (magenta worst, blue best).
+- Clock times go through `clockTime()` (the device's own 12 h or 24 h). Section headings have no icons; board titles do.
+- The header is static HTML in all three pages (change all three). Tapping an airport code grows it into the airport page's headline
+  through cross-page view transitions; `airport.html` writes the code before any data loads so that works.
 - Visual style (verified in `style.css`/`ui.js`): paper grey, ink, one sign yellow (`--sign`);
   blue = better than average, magenta = worse; Barlow Condensed + Atkinson Hyperlegible; icons and
   charts over sentences. The palette was chosen colour-blind-safe (from chats).
 - Accuracy claims on the site must match `docs/METHODOLOGY.md` / `docs/backtest_report.json`.
 
-## Current status (2026-12-21)
+## Current status (2026-12-22)
 - Model: retrained 2026-12-20 on BTS data through Oct 2026 (eb8be91, first fully automatic monthly run).
   Year-ahead backtest, realistic slice: log loss 0.359, Brier 0.1108, AUC 0.872 vs slack-only
   0.386/0.1189/0.860.
@@ -138,7 +144,12 @@ BTS refuses connections from cloud servers, so downloads run on Alvin's computer
   reuse; Alvin chose to go ahead with letters only, credited (from chats).
 - No API keys and nothing paid. Alvin ruled out paid lookups on 2026-12-21 (from chats).
 
+- UI refresh (2026-12-22, ideas picked by Alvin): tickets, folding form, timeline, full-width maps, reveal, page transitions, share card,
+  home-screen icon. Not picked: dark mode, touchable charts.
+
 ## Known issues / gotchas
+- Cloud sessions can't load Google Fonts, so text looks wider in local screenshots; install `@fontsource/barlow-condensed` and
+  `@fontsource/atkinson-hyperlegible` from npm as system fonts first.
 - Flight times come from volunteer receivers: mainland China is missing (that end stays blank), South America
   is patchy. Callsigns with letters are matched only when unambiguous (`resolve_letters`),
   so much European short-haul isn't found; nor are codeshare numbers.

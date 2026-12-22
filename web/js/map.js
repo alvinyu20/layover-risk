@@ -21,10 +21,11 @@ export function boundsFor(world, lonlats, pad = 0.12) {
 }
 
 export class WorldMap {
-  constructor(host, world, { aspect = 0.5, onHover, onClick, interactive = true } = {}) {
-    this.world = world; this.host = host; this.aspect = aspect;
+  /** fill: take the host's own height (set in CSS) instead of the world's proportions. */
+  constructor(host, world, { onHover, onClick, interactive = true, fill = false } = {}) {
+    this.world = world; this.host = host; this.fill = fill;
     this.onHover = onHover; this.onClick = onClick;
-    host.classList.add("map");
+    host.classList.add("map"); host.classList.toggle("fill", fill);
     host.innerHTML = `<svg viewBox="0 0 ${world.w} ${world.h}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="World map of airports">
       <path class="land" d="${world.land}"/><path class="borders" d="${world.borders}"/>
       <g class="arcs"></g><g class="dots"></g><g class="labels"></g></svg>`;
@@ -32,7 +33,10 @@ export class WorldMap {
     this.vb = [0, 0, world.w, world.h];
     this.dots = [];
     if (interactive) this.enablePan();
-    new ResizeObserver(() => this.rescale()).observe(this.svg);
+    new ResizeObserver(() => {
+      if (this.fill && this.box && Math.abs(this.ratio() - this.usedRatio) > 0.005) this.view(this.box, false, this.inset);
+      else this.rescale();
+    }).observe(this.svg);
   }
 
   setDots(items) {
@@ -51,8 +55,9 @@ export class WorldMap {
         c.addEventListener("blur", () => this.onHover(null));
       }
       if (this.onClick) {
-        c.addEventListener("click", () => { if (!this.dragged) this.onClick(d); });
-        c.addEventListener("keydown", (e) => { if (e.key === "Enter") this.onClick(d); });
+        const open = () => { const r = c.getBoundingClientRect(); this.onClick(d, r.x + r.width / 2, r.y + r.height / 2); };
+        c.addEventListener("click", () => { if (!this.dragged) open(); });
+        c.addEventListener("keydown", (e) => { if (e.key === "Enter") open(); });
       }
     }
     this.rescale();
@@ -66,10 +71,57 @@ export class WorldMap {
     }
   }
 
-  setArcs(list) {
-    // list: [{from:[lon,lat], to:[lon,lat], color, width}]
-    this.svg.querySelector(".arcs").innerHTML = list.map((a) =>
-      `<path d="${arc(this.world, a.from, a.to)}" fill="none" stroke="${a.color}" stroke-width="${a.width || 1.5}" stroke-linecap="round" vector-effect="non-scaling-stroke" opacity="${a.opacity ?? 0.85}"/>`).join("");
+  /** list: [{from:[lon,lat], to:[lon,lat], color, width}]. draw: milliseconds to draw them one after another. */
+  setArcs(list, draw = 0) {
+    const g = this.svg.querySelector(".arcs"), segs = list.map((a) => arc(this.world, a.from, a.to).match(/[ML][^ML]+/g) || []);
+    const anim = draw > 0 && !reducedMotion() && list.length;
+    g.innerHTML = list.map((a, i) =>
+      `<path d="${anim ? "" : segs[i].join("")}" fill="none" stroke="${a.color}" stroke-width="${a.width || 1.5}" stroke-linecap="round" vector-effect="non-scaling-stroke" opacity="${a.opacity ?? 0.85}"/>`).join("");
+    if (!anim) return;
+    const paths = [...g.children], t0 = performance.now();
+    const step = (t) => {
+      if (!paths[0].isConnected) return;                       // replaced by newer routes
+      const f = Math.max(0, Math.min(1, (t - t0) / draw)), at = (f < 0.5 ? 2 * f * f : 1 - 2 * (1 - f) ** 2) * paths.length;
+      paths.forEach((p, i) => p.setAttribute("d", segs[i].slice(0, Math.round(Math.max(0, Math.min(1, at - i)) * segs[i].length)).join("")));
+      if (f < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
+
+  /**
+   * Airport labels placed so that no route line runs through them and none cover each other.
+   * items: [{at:[lon,lat], to:[[lon,lat],...], text, size, cls, optional}]; optional ones are left out if there's no room.
+   * Call after view(): positions are worked out for the view being moved to.
+   */
+  placeLabels(items) {
+    const k = (this.host.clientWidth || this.world.w) / (this.goal || this.vb)[2], used = [];
+    const hit = (b) => used.some((u) => b[0] < u[2] && b[2] > u[0] && b[1] < u[3] && b[3] > u[1]);
+    const pos = (at) => project(this.world, at[0], at[1]).map((v) => v * k);
+    for (const it of items) if (!it.optional) { const [x, y] = pos(it.at); used.push([x - 5, y - 5, x + 5, y + 5]); }
+    const out = [];
+    for (const it of items) {
+      const s = it.size || 12, w = it.text.length * s * 0.56, [px, py] = pos(it.at);
+      const lines = (it.to || []).map((t) => {
+        const p = (arc(this.world, it.at, t).match(/[-\d.]+,[-\d.]+/g) || []).map((q) => q.split(",").map(Number));
+        if (p.length < 2) return null;
+        const q = p[Math.min(6, p.length - 1)];
+        return (Math.atan2(q[1] - p[0][1], q[0] - p[0][0]) * 180) / Math.PI;
+      }).filter((v) => v != null);
+      const gap = (a) => Math.min(180, ...lines.map((l) => Math.abs(((a - l + 540) % 360) - 180)));
+      const best = [0, 180, 90, -90, 45, -45, 135, -135].map((a, i) => [a, gap(a) - i * 3]).sort((p, q) => q[1] - p[1]);
+      let done = null;
+      for (const [a] of best) {
+        const c = Math.cos((a * Math.PI) / 180), sn = Math.sin((a * Math.PI) / 180), r = it.gap ?? 10;
+        const dx = c * r, dy = Math.abs(sn) < 0.1 ? s * 0.34 : sn < 0 ? sn * r : sn * r + s * 0.72;
+        const anchor = Math.abs(c) < 0.1 ? "middle" : c < 0 ? "end" : null;
+        const x0 = px + dx - (anchor === "end" ? w : anchor ? w / 2 : 0), box = [x0 - 2, py + dy - s * 0.8, x0 + w + 2, py + dy + s * 0.12];
+        const lab = { lon: it.at[0], lat: it.at[1], text: it.text, size: s, cls: it.cls, dx, dy, anchor, box };
+        if (!hit(box)) { done = lab; break; }
+        if (!it.optional) done ??= lab;
+      }
+      if (done) { used.push(done.box); out.push(done); }
+    }
+    this.setLabels(out);
   }
 
   setLabels(list) {
@@ -100,17 +152,24 @@ export class WorldMap {
     this.drawLabels();
   }
 
-  view(box, animate = true) {
-    const from = [...this.vb];
-    // match the container aspect so zooming never distorts
-    const ar = this.ar ?? this.world.h / this.world.w;
-    let [x, y, w, h] = box;
-    if (h / w > ar) { const nw = h / ar; x -= (nw - w) / 2; w = nw; } else { const nh = w * ar; y -= (nh - h) / 2; h = nh; }
-    const to = [x, y, w, h];
+  /** Height over width of the drawing area. */
+  ratio() {
+    const r = this.host.getBoundingClientRect();
+    return this.fill && r.width && r.height ? r.height / r.width : this.world.h / this.world.w;
+  }
+
+  /** Fit a box in view. inset {l,r,t,b}: shares of the area to keep clear, where text sits over the map. */
+  view(box, animate = true, inset = {}) {
+    const from = [...this.vb], ar = this.ratio(), { l = 0, r = 0, t = 0, b = 0 } = inset;
+    this.box = box; this.inset = inset; this.usedRatio = ar;
+    const w = Math.max(box[2] / (1 - l - r), box[3] / (1 - t - b) / ar), h = w * ar;      // same scale both ways, never distorted
+    const cx = box[0] + box[2] / 2, cy = box[1] + box[3] / 2;
+    const to = this.goal = [cx - w * (l + (1 - l - r) / 2), cy - h * (t + (1 - t - b) / 2), w, h];
     if (!animate || reducedMotion()) { this.vb = to; this.apply(); return; }
     const t0 = performance.now(), dur = 450;
-    const step = (t) => {
-      const f = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - f, 3);
+    const step = (now) => {
+      if (this.goal !== to) return;                            // a newer move took over
+      const f = Math.max(0, Math.min(1, (now - t0) / dur)), e = 1 - Math.pow(1 - f, 3);
       this.vb = from.map((v, i) => v + (to[i] - v) * e);
       this.apply();
       if (f < 1) requestAnimationFrame(step);
@@ -125,7 +184,7 @@ export class WorldMap {
 
   zoom(f) {
     const [x, y, w, h] = this.vb, cx = x + w / 2, cy = y + h / 2;
-    const nw = Math.min(this.world.w, Math.max(40, w / f));
+    const nw = Math.min(Math.max(this.world.w, this.world.h * w / h), Math.max(40, w / f));
     this.view([cx - nw / 2, cy - (nw * h / w) / 2, nw, nw * h / w]);
   }
 
@@ -143,6 +202,7 @@ export class WorldMap {
       if (Math.abs(dx) + Math.abs(dy) > 4) this.dragged = true;
       if (!this.dragged) return;
       const s = start[2][2] / this.svg.getBoundingClientRect().width;
+      this.goal = null;
       this.vb = [start[2][0] - dx * s, start[2][1] - dy * s, start[2][2], start[2][3]];
       this.apply();
     });

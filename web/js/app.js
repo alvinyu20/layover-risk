@@ -1,12 +1,14 @@
 import { Engine, DEFUNCT } from "./engine.js";
-import { nav, icon, grade, esc, $, $$, C, reducedMotion, CARRIER_NAMES } from "./ui.js";
+import { nav, icon, grade, esc, $, $$, C, reducedMotion, clockTime, CARRIER_NAMES } from "./ui.js";
 import { parseBooking } from "./booking.js";
 import { WorldMap, boundsFor } from "./map.js";
+import { shareTrip } from "./share.js";
 
 nav("check");
 const engine = new Engine();
 let ready = null;
 let heroMap = null;
+let last = null;          // the trip on screen, for the share card
 
 // ------------------------------------------------------------------ time helpers
 function tzOffsetMin(tz, utcMs) {
@@ -65,6 +67,45 @@ function stopSummary(li) {
     + `<span class="chev">${open ? "Done" : "Change"}</span>`;
 }
 
+// ------------------------------------------------------------------ tickets
+// A finished flight folds into a boarding pass; tapping it opens the fields again.
+const dayName = (d) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
+const isDone = (li) => !!parseCode(val(li, "code")) && !!tryResolve(li) && !$(".leg-status", li).matches(".ask, .warn");
+
+function fold(li, on) {
+  li.classList.toggle("is-ticket", on);
+  $(".ticket", li).hidden = !on;
+  $(".leg-edit", li).hidden = on;
+  if (on) drawTicket(li);
+}
+
+function drawTicket(li) {
+  const p = parseCode(val(li, "code")), r = tryResolve(li), dep = clockTime(val(li, "dep")), arr = clockTime(val(li, "arr")), day = dayName(val(li, "date"));
+  const plus = $(".plus", li).hidden ? "" : $(".plus", li).textContent, t = $(".ticket", li);
+  t.setAttribute("aria-label", `${p.carrier} ${p.number}, ${r.origin} to ${r.dest}, ${day}, ${dep} to ${arr} ${plus}. Edit this flight`);
+  t.innerHTML = `<span class="tk-top"><b>${p.carrier} ${p.number}</b><span>${day}</span>${icon("edit")}</span>
+    <span class="tk-apt">${esc(r.origin)}</span><span class="rt-line">${icon("plane")}</span><span class="tk-apt end">${esc(r.dest)}</span>
+    <span class="tk-time">${dep}</span><span class="tk-dur">${fmtDur(r.block)}</span><span class="tk-time end">${arr}${plus ? `<small>${plus}</small>` : ""}</span>`;
+}
+
+// Fold once the traveller has left the card. Never mid-press: the card shrinks, and the button under the finger would move.
+let pressing = false;
+addEventListener("pointerdown", (e) => { pressing = true; for (const li of legsEl()) if (!li.contains(e.target)) settle(li); }, true);
+for (const ev of ["pointerup", "pointercancel"]) addEventListener(ev, () => { pressing = false; }, true);
+function settle(li) {
+  clearTimeout(li._fold);
+  li._fold = setTimeout(() => {
+    if (pressing) return settle(li);
+    if (!li.isConnected || li.classList.contains("is-ticket") || $(".leg-edit", li).contains(document.activeElement)) return;
+    // we couldn't find it, but everything has now been typed in: that's enough
+    if ($(".leg-status", li).matches(".ask") && parseCode(val(li, "code")) && tryResolve(li)) {
+      li.dataset.times = "user"; li.dataset.confirmed = "1";
+      setStatus(li, `${icon("check")}<span>Using the route and times you entered.</span>`, "ok");
+    }
+    if (isDone(li)) fold(li, true);
+  }, 180);
+}
+
 // ------------------------------------------------------------------ itinerary
 const legsEl = () => $$("#legs .leg");
 const val = (li, n) => $(`[name=${n}]`, li).value.trim();
@@ -114,6 +155,11 @@ function addLeg(values = {}, { focus = false } = {}) {
   $(".stop-opts", li).addEventListener("change", () => stopSummary(li));
   stopSummary(li);
   refresh();
+  $(".ticket", li).addEventListener("click", (e) => {
+    fold(li, false);
+    if (e.detail === 0 || matchMedia("(hover: hover)").matches) code.focus();      // on a phone, don't throw the keyboard up
+  });
+  $(".leg-edit", li).addEventListener("focusout", () => settle(li));
   if (focus) code.focus();
   return li;
 }
@@ -162,6 +208,7 @@ function refresh() {
     const r = tryResolve(li);
     const plus = r ? Math.round((Date.parse(localDate(r.arrUTC, engine.apt(r.dest).tz)) - Date.parse(val(li, "date"))) / 864e5) : 0;
     const pl = $(".plus", li); pl.hidden = !plus; pl.textContent = plus > 0 ? `+${plus} day${plus > 1 ? "s" : ""}` : "";
+    if (li.classList.contains("is-ticket")) { if (isDone(li)) drawTicket(li); else fold(li, false); }
     const stop = $(".stop", li), nx = li.nextElementSibling;
     stop.hidden = !nx;
     if (nx) {
@@ -185,10 +232,11 @@ function setStatus(li, html, cls = "") {
   const el = $(".leg-status", li);
   el.className = "leg-status" + (cls ? " " + cls : "");
   el.innerHTML = html;
+  if (cls === "ask" || cls === "warn") fold(li, false);
 }
 
 const monthName = (ym) => { if (!ym) return ""; const [y, m] = ym.split("_").map(Number); return new Date(Date.UTC(y, m - 1, 1)).toLocaleString("en-US", { month: "long", year: "numeric", timeZone: "UTC" }); };
-const routeTxt = (c) => `${c.origin} → ${c.dest}${c.dep != null ? ` ${hhmmToStr(c.dep)}` : ""}`;
+const routeTxt = (c) => `${c.origin} → ${c.dest}${c.dep != null ? ` ${clockTime(c.dep)}` : ""}`;
 
 let lookSeq = 0;
 async function lookupLeg(li) {
@@ -219,6 +267,7 @@ async function lookupLeg(li) {
     if (nx && (!val(nx, "date") || nx.dataset.dateAuto)) { refresh(); $("[name=date]", nx).value = nextDate(li); nx.dataset.dateAuto = "1"; }
     refresh();
     showFound(li, c, how, res);
+    settle(li);
     relookNext(li);
   };
   if (res.status === "match" || res.status === "check") return fill(res.cands[0], res.status);
@@ -339,6 +388,7 @@ async function applyPaste() {
   for (const li of legsEl()) if (parseCode(val(li, "code"))) {
     if (li.dataset.times === "paste" && val(li, "dest")) setStatus(li, `${icon("check")}<span>From your booking.</span>`, "ok");
     else await lookupLeg(li);
+    settle(li);
   }
   msg.textContent = `Found ${legs.length} flight${legs.length > 1 ? "s" : ""}.${missing ? " Fill in anything still blank below." : " Check them below."}`;
   openPaste(false);
@@ -346,27 +396,80 @@ async function applyPaste() {
 }
 
 // ------------------------------------------------------------------ hero map
-function drawHero() {
+/** Shares of the map that text or the form cover, so the route is framed in what's left. */
+function clearOf() {
+  const H = $("#hero-map").getBoundingClientRect();
+  if (!H.width || !H.height) return {};
+  if (document.body.dataset.view === "result") return { l: 0.1, r: 0.1, t: ($(".nav").offsetHeight + 14) / H.height, b: 0.24 };
+  if (innerWidth <= 860) return { l: 0.1, r: 0.1, t: Math.min(0.7, ($(".hero .lede").getBoundingClientRect().bottom - H.top + 14) / H.height), b: 0.26 };
+  return { l: Math.min(0.7, ($(".itinerary").getBoundingClientRect().right - H.left) / H.width + 0.04), r: 0.06, t: 0.18, b: 0.24 };
+}
+
+/** draw: milliseconds for the route to draw itself, 0 to just show it. */
+function drawHero(draw = 0) {
   if (!heroMap || !engine.airports) return;
   const codes = [startCode(), ...legsEl().map((li) => val(li, "dest").toUpperCase())].filter((c) => engine.apt(c)?.lat != null);
   const path = [];
   for (let i = 1; i < codes.length; i++) if (codes[i] !== codes[i - 1]) path.push([codes[i - 1], codes[i]]);
   const sample = !path.length;
   const P = sample ? [["SEA", "ORD"], ["ORD", "BOS"]] : path;
+  const key = `${document.body.dataset.view} ${P.join()}`;
+  if (key === drawHero.key && !draw) return;                 // nothing on the map changed
+  const newRoute = P.join() !== drawHero.route;
+  drawHero.key = key; drawHero.route = P.join();
   const g = (c) => [engine.apt(c).lon, engine.apt(c).lat];
-  heroMap.setArcs(P.map(([o, d]) => ({ from: g(o), to: g(d), color: sample ? "#9AA3AD" : C.ink, width: 2.5, opacity: 1 })));
   const all = [...new Set(P.flat())];
   const ends = (i) => i === 0 || i === all.length - 1;
+  heroMap.view(boundsFor(heroMap.world, all.map(g), 0.04), !drawHero.first, clearOf());
+  drawHero.first = false;
   heroMap.setDots(all.map((c, i) => ({ code: c, lon: g(c)[0], lat: g(c)[1], r: ends(i) ? 5 : 7, fill: ends(i) ? C.ink : C.sign, cls: ends(i) ? "" : "here" })));
-  // airports close together (FRA and MUC, say) get their labels pushed apart
-  const placed = [];
-  heroMap.setLabels(all.map((c) => {
-    const [lon, lat] = g(c);
-    const near = placed.filter(([x, y]) => Math.hypot(x - lon, y - lat) < 6).length;
-    placed.push([lon, lat]);
-    return { lon, lat, text: c, size: 15, dx: near % 2 ? -10 : 10, anchor: near % 2 ? "end" : null, dy: near ? 4 + 16 * Math.ceil(near / 2) : 4 };
-  }));
-  heroMap.view(boundsFor(heroMap.world, all.map(g), 0.35), !reducedMotion());
+  heroMap.placeLabels(all.map((c) => ({ at: g(c), text: c, size: 16, gap: 12, to: P.flatMap(([o, d]) => (o === c ? [g(d)] : d === c ? [g(o)] : [])) })));
+  heroMap.setArcs(P.map(([o, d]) => ({ from: g(o), to: g(d), color: sample ? "#9AA3AD" : C.ink, width: 2.5, opacity: 1 })), draw || (newRoute && !sample ? 700 : 0));
+}
+drawHero.first = true;
+
+// ------------------------------------------------------------------ form <-> result
+function setView(v) {
+  document.body.dataset.view = v;
+  $("#tripbar").hidden = v !== "result";
+  scrollTo({ top: 0, behavior: "instant" });
+}
+addEventListener("popstate", () => {
+  if (location.hash === "#result" && last) { setView("result"); drawHero(); }
+  else if (document.body.dataset.view === "result") { setView("form"); drawHero(); }
+});
+
+function drawTripbar({ R }) {
+  const stops = [R[0].origin, ...R.map((x) => x.dest)], d0 = dayName(R[0].date), d1 = dayName(R[R.length - 1].date);
+  $("#tripbar").innerHTML = `<div class="tb-trip"><b>${stops.map(esc).join(`<i>${icon("arrow")}</i>`)}</b><span>${d0}${d1 !== d0 ? ` – ${d1}` : ""}</span></div>
+    <button type="button" id="share">${icon("share")}<span>Share</span></button><button type="button" id="edit">${icon("edit")}<span>Edit</span></button>`;
+  $("#edit").addEventListener("click", () => (location.hash === "#result" ? history.back() : (setView("form"), drawHero())));
+  const b = $("#share");
+  b.addEventListener("click", async () => {
+    b.disabled = true;
+    try { if (await shareTrip(last, engine, heroMap.world) === "saved") { $("span", b).textContent = "Saved"; setTimeout(() => { $("span", b).textContent = "Share"; }, 2500); } }
+    catch (ex) { console.error(ex); $("span", b).textContent = "Couldn't share"; }
+    b.disabled = false;
+  });
+}
+
+/** Settle a number into place like a departure board. The final value is there for screen readers from the start. */
+function flap(el, text) {
+  el.setAttribute("role", "img"); el.setAttribute("aria-label", `${text}%`);
+  const show = (cs) => { el.innerHTML = `${cs.map((c) => `<span class="flap" aria-hidden="true">${esc(c)}</span>`).join("")}<small aria-hidden="true">%</small>`; };
+  const goal = [...text];
+  show(goal);
+  if (reducedMotion()) return;
+  $$(".flap", el).forEach((f, i) => {
+    if (!/\d/.test(goal[i])) return;
+    const n = 7 + i * 4;
+    const turn = (k) => {
+      f.textContent = k === n ? goal[i] : String((+goal[i] + n - k) % 10);
+      f.classList.remove("turn"); void f.offsetWidth; f.classList.add("turn");
+      if (k < n) setTimeout(turn, 62, k + 1);
+    };
+    turn(0);
+  });
 }
 
 // ------------------------------------------------------------------ scoring
@@ -398,7 +501,13 @@ async function run(e) {
       });
       results.push({ I, O, r });
     }
+    last = { results, R };
     render(results);
+    drawTripbar(last);
+    if (location.hash !== "#result") history.pushState(null, "", "#result");      // Back returns to the form
+    setView("result");
+    drawHero(900);
+    $$("#results .pct").forEach((el) => flap(el, el.dataset.v));
   } catch (ex) {
     err.textContent = ex.message; err.hidden = false;
     console.error(ex);
@@ -418,11 +527,9 @@ function render(results) {
   for (const { I, O, r } of results) {
     const el = renderConn(I, O, r);
     const unc = [I, O].filter((x) => x.unconfirmed).map((x) => `${x.carrier} ${x.number}`);
-    if (unc.length) $(".sign", el).insertAdjacentHTML("afterend", `<p class="alert">${icon("clock")} ${unc.join(" and ")}: times are estimated or from an old schedule, and haven't been checked against your booking. A different time changes this number.</p>`);
+    if (unc.length) $(".sign", el).insertAdjacentHTML("afterend", `<p class="alert">${icon("clock")} ${unc.join(" and ")}: estimated times. Check them against your booking, because a different time changes these odds.</p>`);
     root.appendChild(el);
-    el._draw();
   }
-  root.scrollIntoView({ behavior: reducedMotion() ? "auto" : "smooth", block: "start" });
 }
 
 const FACTOR_ICON = (label) => /track record|Punctuality leaving/.test(label) ? "plane" : /Connecting at/.test(label) ? "tower"
@@ -448,59 +555,94 @@ function hubGrades(hub) {
   return `<a class="hubg" href="airport.html?code=${esc(hub)}">${g.t ? `<span>${grade(g.t.g, "Transfer")}transfer</span>` : ""}${g.c ? `<span>${grade(g.c, "Comfort")}comfort</span>` : ""}</a>`;
 }
 
+const desc = (f) => f[1] ? ["storm", "Thunderstorms"] : f[2] ? ["snow", "Snow"] : f[3] ? ["snow", "Freezing weather"] : f[0] >= 2 ? ["fog", "Low cloud or fog"] : f[0] === 1 ? ["cloud", "Cloudy"] : ["clear", "Clear"];
+
+/**
+ * The layover as one bar, landing on the left and departure on the right, to scale. Steps are the typical times,
+ * scaled together so they add up to the median total (medians of skewed times don't add up on their own).
+ */
+function timeline(I, O, r, L) {
+  const need = Math.round(r.tMedian), raw = r.transferSteps.filter((s) => s.range[1] > 0);
+  const sum = raw.reduce((a, s) => a + s.range[1], 0) || 1;
+  const exact = raw.map((s) => (s.range[1] / sum) * need), mins = exact.map(Math.floor);
+  for (let k = need - mins.reduce((a, b) => a + b, 0); k > 0; k--) {
+    const i = exact.reduce((b, v, j) => (v - mins[j] > exact[b] - mins[b] ? j : b), 0); mins[i]++;
+  }
+  const parts = raw.map((s, i) => ({ ic: STEP_ICON(s.label), l: SHORT(s.label), m: mins[i], door: /Boarding/.test(s.label), t: `${s.label}: ${s.range[0]}–${s.range[2]} min` })).filter((p) => p.m > 0);
+  const before = parts.filter((p) => !p.door), door = parts.filter((p) => p.door), spare = L - need, total = Math.max(L, need);
+  const seg = (p, cls = "") => `<i class="${cls}" style="flex:${p.m} 0 0" title="${esc(p.t || p.l)}">${p.m / total > 0.09 ? icon(p.ic) : ""}</i>`;
+  const lo = Math.round(r.Tq[1]), hi = Math.round(r.Tq[r.Tq.length - 2]);
+  return `<div class="block tl"><h3>Your layover</h3>
+    <div class="tl-ends"><span><b>${clockTime(I.arr)}</b> land</span><span${spare < 0 ? ` style="margin-right:${Math.min(55, (1 - L / total) * 100).toFixed(1)}%"` : ""}><b>${clockTime(O.dep)}</b> depart</span></div>
+    <div class="tl-bar" role="img" aria-label="${esc(parts.map((p) => `${p.l} ${p.m} min`).join(", "))}. ${spare >= 0 ? `${spare} min to spare` : `${-spare} min short`}.">${before.map((p) => seg(p)).join("")}${
+      spare > 0 ? `<i class="spare" style="flex:${spare} 0 0">${spare / total > 0.24 ? `<b>${fmtDur(spare)} spare</b>` : ""}</i>` : ""}${door.map((p) => seg(p, "door")).join("")}${
+      spare < 0 ? `<em style="left:${((L / total) * 100).toFixed(1)}%"></em>` : ""}</div>
+    <ul class="tl-key">${[...before, ...door].map((p) => `<li title="${esc(p.t)}">${icon(p.ic)}<b>${p.m}</b> ${esc(p.l)}</li>`).join("")}${spare / total > 0.24 ? "" : `<li class="${spare < 0 ? "short" : ""}">${icon("clock")}<b>${Math.abs(spare)}</b> ${spare < 0 ? "Short" : "Spare"}</li>`}</ul>
+    <p class="caption">${spare < 0 ? `You'd usually need ${lo} to ${hi} min, so you're counting on an early landing, a short walk or a late departure.` : `Minutes, on a typical day. You'd usually need ${lo} to ${hi} min in all.`}</p></div>`;
+}
+
 function renderConn(I, O, r) {
   const hub = I.dest, A = engine.apt(hub) || {};
   const el = document.createElement("article");
   el.className = "conn";
   const L = Math.round(r.L);
   const conf = { high: "High confidence", medium: "Medium confidence", lower: "Lower confidence" }[r.confidence];
-  const steps = r.transferSteps;
-  const tot = steps.reduce((a, s) => a + Math.max(s.range[1], 4), 0) || 1;
   const fmax = Math.max(0.01, ...r.factors.map((f) => Math.abs(f.delta)));
+  const w0 = r.weather.hub, bad = w0 && (w0.base[1] || w0.base[2] || w0.base[3] || w0.base[0] >= 2);
+  // what a traveller must not miss stays out of "More detail"
+  const alerts = [
+    r.next && !r.next.count && `${icon("cancel")} That's the last ${esc(O.carrier)} flight to ${esc(O.dest)} that day.`,
+    I.tickets === "separate" && `${icon("ticket")} Separate bookings: the airline doesn't have to rebook you if you miss it.`,
+    r.nas?.length && `${icon("tower")} ${r.nas.map(esc).join("; ")}`,
+    bad && `${icon(desc(w0.base)[0])} ${desc(w0.base)[1]} forecast at ${esc(hub)} when you land.`,
+  ].filter(Boolean);
   el.innerHTML = `
-    <div class="sign" role="group" aria-label="Risk of missing ${esc(O.carrier + O.number)} at ${esc(hub)}">
-      <div class="apt"><a href="airport.html?code=${esc(hub)}">${esc(hub)}</a> <span>${esc(A.city || A.name || "")}</span></div>
-      <div class="pct">${pct(r.pMiss)}<small>%</small></div>
-      <div class="what"><b>${band(r.pMiss)}</b>of missing ${esc(O.carrier)} ${esc(O.number)} to ${esc(O.dest)}</div>
-      ${hubGrades(hub)}
-      <div class="meta"><span>${icon("clock")}${Math.floor(L / 60) ? Math.floor(L / 60) + " h " : ""}${L % 60} min layover</span>
-        <span>${icon("walk")}~${Math.round(r.tMedian)} min to change planes</span><span>${icon("layers")}${conf}</span></div>
+    <div class="conn-main">
+      <div class="sign" role="group" aria-label="Risk of missing ${esc(O.carrier + O.number)} at ${esc(hub)}">
+        <div class="apt"><a href="airport.html?code=${esc(hub)}">${esc(hub)}</a> <span>${esc(A.city || A.name || "")}</span></div>
+        <div class="pct" data-v="${esc(pct(r.pMiss))}">${esc(pct(r.pMiss))}<small>%</small></div>
+        <div class="what"><b>${band(r.pMiss)}</b>of missing ${esc(O.carrier)} ${esc(O.number)} to ${esc(O.dest)}</div>
+        ${hubGrades(hub)}
+        <div class="meta"><span>${icon("clock")}${fmtDur(L)} layover</span><span>${icon("layers")}${conf}</span></div>
+      </div>
+      ${alerts.map((a) => `<p class="alert">${a}</p>`).join("")}
     </div>
-    <div class="block ribbon"><h3>Time you need vs risk</h3><div class="chart"></div></div>
-    <div class="block"><h3>What moves the odds</h3><ul class="drivers">${r.factors.length ? r.factors.map((f) => {
+    <div class="conn-side">
+      ${timeline(I, O, r, L)}
+      <div class="block"><h3>What moves the odds</h3><ul class="drivers">${r.factors.length ? r.factors.map((f) => {
       const w = (Math.abs(f.delta) / fmax) * 50;
       return `<li title="${esc(f.detail || "")}">${icon(FACTOR_ICON(f.label))}<span class="dl">${esc(FACTOR_SHORT(f.label))}</span>
         <span class="dbar"><i class="${f.delta > 0 ? "up" : "down"}" style="width:${w.toFixed(1)}%"></i></span><span class="dv ${f.delta > 0 ? "up" : "down"}">${f.delta > 0 ? "+" : "−"}${Math.abs(f.delta * 100).toFixed(1)}</span></li>`;
     }).join("") : `<li class="none">${icon("check")}Typical on every factor</li>`}</ul>
-      <p class="caption">percentage points vs a typical connection${r.pFloor >= 0.005 ? `. ${r.pFloor < 0.01 ? "Under 1" : pct(r.pFloor)}% is the inbound being cancelled.` : ""}</p></div>
-    <div class="block"><h3>Your transfer, ~${Math.round(r.tMedian)} min</h3><div class="xfer">${steps.map((s) => `<div class="xs" style="flex:${Math.max(s.range[1], 4) / tot}" title="${esc(s.label)}: ${s.range[0]}–${s.range[2]} min, usually ${s.range[1]}">
-      ${icon(STEP_ICON(s.label))}<b>${s.range[1]}</b><span>${esc(SHORT(s.label))}</span></div>`).join("")}</div></div>
-    <div class="block two">
-      <div class="missbox"><h3>If you miss it</h3><div class="miss"></div></div>
-      <div class="wx"><h3>${esc(hub)} weather</h3></div>
+        <p class="caption">percentage points vs a typical connection${r.pFloor >= 0.005 ? `. ${r.pFloor < 0.01 ? "Under 1" : pct(r.pFloor)}% is the inbound being cancelled.` : ""}</p></div>
     </div>
-    <div class="block curve"><h3>Risk by layover length</h3><div class="chart"></div></div>
-    ${r.notes.length ? `<details class="about"><summary>${icon("layers")} About this estimate</summary><ul class="notes">${r.notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul></details>` : ""}`;
-  el._draw = () => { drawRibbon($(".ribbon .chart", el), r); drawCurve($(".curve .chart", el), r); };
+    <details class="more-detail"><summary><span>More detail</span><small>backup flights, weather, risk charts</small></summary>
+      <div class="md-grid">
+        <div class="block missbox"><h3>If you miss it</h3><div class="miss"></div></div>
+        <div class="block wx"><h3>${esc(hub)} weather</h3></div>
+        <div class="block curve"><h3>Risk by layover length</h3><div class="chart"></div></div>
+        <div class="block ribbon"><h3>Time you need vs risk</h3><div class="chart"></div></div>
+        ${r.notes.length ? `<div class="block about"><h3>About this estimate</h3><ul class="notes">${r.notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul></div>` : ""}
+      </div></details>`;
+  const det = $(".more-detail", el);
+  el._draw = () => { if (det.open) { drawRibbon($(".ribbon .chart", el), r); drawCurve($(".curve .chart", el), r); } };
+  det.addEventListener("toggle", el._draw);
 
   const miss = $(".miss", el);
   let mt = "";
   if (r.next) {
-    mt += r.next.count ? `<div class="board-times">${r.next.times.slice(0, 6).map((t) => `<span>${icon("plane")}${hhmmToStr(t)}</span>`).join("")}${r.next.count > 6 ? `<span>+${r.next.count - 6}</span>` : ""}</div><p class="caption">later ${esc(O.carrier)} flights to ${esc(O.dest)} that day</p>`
+    mt += r.next.count ? `<div class="board-times">${r.next.times.slice(0, 6).map((t) => `<span>${icon("plane")}${clockTime(t)}</span>`).join("")}${r.next.count > 6 ? `<span>+${r.next.count - 6}</span>` : ""}</div><p class="caption">later ${esc(O.carrier)} flights to ${esc(O.dest)} that day</p>`
       : `<p class="lastf">${icon("cancel")} Last ${esc(O.carrier)} flight to ${esc(O.dest)} that day</p>`;
   }
   mt += `<p class="cx">${icon("cancel")} ${pct(r.pCx)}% chance the onward flight is cancelled</p>`;
-  if (I.tickets === "separate") mt += `<p class="alert">${icon("ticket")} Separate tickets: no rebooking protection</p>`;
   miss.innerHTML = mt;
 
   const wx = $(".wx", el), w = r.weather.hub;
-  const desc = (f) => f[1] ? ["storm", "Thunderstorms"] : f[2] ? ["snow", "Snow"] : f[3] ? ["snow", "Freezing"] : f[0] >= 2 ? ["fog", "Low cloud or fog"] : f[0] === 1 ? ["cloud", "Cloudy"] : ["clear", "Clear"];
   if (w) {
     const [ic, word] = desc(w.base);
     wx.insertAdjacentHTML("beforeend", `<p class="wxnow">${icon(ic)}<b>${word}</b>${w.base[4] >= 25 ? `<span>gusts ${w.base[4]} kt</span>` : ""}<span>at arrival</span></p>`);
     if (w.adv) { const [ic2, word2] = desc(w.adv); wx.insertAdjacentHTML("beforeend", `<p class="wxnow sub">${icon(ic2)}${Math.round(w.p * 100)}% chance of ${word2.toLowerCase()}</p>`); }
   } else wx.insertAdjacentHTML("beforeend", `<p class="wxnow">${icon("clock")}<span>Forecast opens ~30 h before. Scored with typical weather for the season.</span></p>`);
-  if (r.nas?.length) wx.insertAdjacentHTML("beforeend", `<p class="alert">${icon("tower")} ${r.nas.map(esc).join("; ")}</p>`);
   const raw = r.weather.raw;
   if (raw?.metar || raw?.taf) wx.insertAdjacentHTML("beforeend", `<details><summary>METAR / TAF</summary><div class="raw">${esc(raw.metar || "")}\n\n${esc(raw.taf || "")}</div></details>`);
   return el;
@@ -529,7 +671,7 @@ function drawRibbon(host, r) {
   host.innerHTML = svg(W, H, `
     ${ticksY.join("")}${ticksX.join("")}<text x="${(m.l + W - m.r) / 2}" y="${H - 2}" text-anchor="middle" class="axislbl">minutes you need, gate to closing door</text>
     <rect x="${x(lo)}" y="${m.t}" width="${Math.max(2, x(hi) - x(lo))}" height="${H - m.t - m.b}" fill="${C.route}" opacity="0.14"/>
-    <path d="${area}" fill="${C.miss}" opacity="0.22"/><path d="${line}" fill="none" stroke="${C.miss}" stroke-width="2.5"/>
+    <path d="${area}" fill="${C.quiet}" opacity="0.25"/><path d="${line}" fill="none" stroke="${C.ink}" stroke-width="2.5"/>
     <line x1="${x(med)}" x2="${x(med)}" y1="${m.t}" y2="${H - m.b}" stroke="${C.route}" stroke-width="2"/>
     <text class="axislbl strong" x="${x(med) + 5}" y="${m.t + 12}">you ~${Math.round(med)} min</text>
     ${r.L <= xMax ? `<line x1="${x(r.L)}" x2="${x(r.L)}" y1="${m.t}" y2="${H - m.b}" stroke="${C.ink}" stroke-dasharray="4 3"/><text class="axislbl" x="${x(r.L) - 5}" y="${m.t + 26}" text-anchor="end">layover ${Math.round(r.L)}</text>` : ""}`);
@@ -553,13 +695,13 @@ function drawCurve(host, r) {
 }
 
 let resizeT;
-addEventListener("resize", () => { clearTimeout(resizeT); resizeT = setTimeout(() => $$("#results .conn").forEach((el) => el._draw?.()), 150); });
+addEventListener("resize", () => { clearTimeout(resizeT); resizeT = setTimeout(() => { $$("#results .conn").forEach((el) => el._draw?.()); drawHero.key = ""; drawHero(); }, 150); });
 
 // ------------------------------------------------------------------ boot
 async function boot() {
+  if (location.hash === "#result") history.replaceState(null, "", location.pathname + location.search);   // a reload has no result to show
   $("#you").innerHTML = YOU.map(([k, ic, l]) => `<label class="chip"><input type="checkbox" name="${k}">${icon(ic)}<span>${l}</span></label>`).join("");
-  $("#empty").innerHTML = `<div class="empty-art">${icon("plane")}<span class="dash"></span>${icon("clock")}<span class="dash"></span>${icon("plane")}</div><p>Your odds land here.</p>`;
-  $("#paste-open").innerHTML = `${icon("ticket")}<span>Paste from your booking</span>`;
+  $("#paste-open").innerHTML = `${icon("ticket")}<span>Paste<span class="wide"> from your</span> booking</span>`;
   addLeg(); addLeg();
   const start = $("[name=start]");
   start.addEventListener("input", () => {
@@ -574,7 +716,7 @@ async function boot() {
   $("#paste-cancel").addEventListener("click", () => openPaste(false));
   $("#paste-go").addEventListener("click", applyPaste);
   ready = Promise.all([engine.load("."), fetch("data/world.json").then((r) => r.json())]).then(([, world]) => {
-    heroMap = new WorldMap($("#hero-map"), world, { interactive: false });
+    heroMap = new WorldMap($("#hero-map"), world, { interactive: false, fill: true });
     // airport suggestions: code with city, busiest first
     const A = Object.entries(engine.airports).filter(([, a]) => a.tz);
     A.sort((a, b) => (b[1].dep_n || 0) - (a[1].dep_n || 0) || (b[1].intl ? 1 : 0) - (a[1].intl ? 1 : 0));
@@ -600,6 +742,7 @@ async function loadExample() {
     setStatus(li, `${icon("check")}<span>Example flight from the latest schedule.</span>`, "ok");
   }
   refresh();
+  legsEl().forEach((li) => fold(li, true));
 }
 
 boot();
