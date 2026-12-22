@@ -9,18 +9,25 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&family=Barlow+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%23FFC20E'/%3E%3Cpath d='M6 22h20M16 8v14M10 14l6-6 6 6' stroke='%231A2330' stroke-width='3' fill='none'/%3E%3C/svg%3E">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="theme-color" content="#EEF1F3">
+  <meta name="apple-mobile-web-app-title" content="Layover Risk">
 </head>
 <body class="page-home">
+  <header class="nav"><a class="brand" href="index.html"><svg class="ic brand-ic" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15.5 13.5 11V5.5a1.5 1.5 0 0 0-3 0V11L3 15.5V17l7.5-2.3V19L8.5 20.5V22l3.5-1 3.5 1v-1.5L13.5 19v-4.3L21 17z"/></svg><span>Layover Risk</span></a>
+    <nav><a href="index.html" aria-current="page"><svg class="ic " viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="18" r="2"/><circle cx="19" cy="6" r="2"/><path d="M7 17c6-1 8-5 10.5-9.5"/></svg><span>Check a connection</span></a>
+    <a href="airports.html"><svg class="ic " viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg><span>Airports</span></a></nav></header>
+  <main class="home">
+  <div id="hero-map" class="hero-map" aria-hidden="true"></div>
   <section class="hero">
-    <div class="hero-text">
-      <h1>Will you make your connection?</h1>
-      <p class="lede">Your flights in, odds out. Built from 25 million real flights, live airport weather and how long you take to change planes.</p>
-    </div>
-    <div id="hero-map" class="hero-map" aria-hidden="true"></div>
+    <h1>Will you make your connection?</h1>
+    <p class="lede">Your flights in, odds out. <span class="wide">Built from 25 million real flights, live airport weather and how long you take to change planes.</span></p>
   </section>
 
-  <main class="layout">
+  <div class="layout">
+    <div class="tripbar" id="tripbar" hidden></div>
     <section class="itinerary" aria-labelledby="it-h">
       <h2 id="it-h">Your flights</h2>
       <form id="trip" novalidate>
@@ -46,14 +53,15 @@
           <legend>You</legend>
           <div class="chips" id="you"></div>
         </fieldset>
-        <button type="submit" class="primary" id="go">Check my connections</button>
-        <p id="form-error" class="error" role="alert" hidden></p>
+        <div class="go-bar">
+          <p id="form-error" class="error" role="alert" hidden></p>
+          <button type="submit" class="primary" id="go">Check my connections</button>
+        </div>
       </form>
     </section>
 
-    <section class="results" id="results" aria-live="polite">
-      <div class="empty" id="empty"></div>
-    </section>
+    <section class="results" id="results" aria-live="polite" aria-label="Your odds"></section>
+  </div>
   </main>
 
   <footer class="colophon">
@@ -68,6 +76,8 @@
   <template id="leg-tpl">
     <li class="leg">
       <div class="leg-card">
+      <button type="button" class="ticket" hidden></button>
+      <div class="leg-edit">
       <div class="leg-head">
         <label class="f-code"><span class="sr">Flight number</span><input name="code" placeholder="UA 1234" autocomplete="off" spellcheck="false" autocapitalize="characters" maxlength="8"></label>
         <label class="f-date"><span class="sr">Date</span><input name="date" type="date"></label>
@@ -79,6 +89,7 @@
         <label class="f-dest"><span class="sr">To</span><input name="dest" list="apt-list" placeholder="To" maxlength="3" autocomplete="off" spellcheck="false" autocapitalize="characters"></label>
         <label class="f-dep"><span>Departs</span><input name="dep" type="time"></label>
         <label class="f-arr"><span>Arrives <b class="plus" hidden></b></span><input name="arr" type="time"></label>
+      </div>
       </div>
       <div class="leg-status" aria-live="polite"></div>
       </div>

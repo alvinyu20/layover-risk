@@ -28,6 +28,7 @@ const P = {
   plus: '<path d="M12 5v14M5 12h14"/>',
   edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/>',
   close: '<path d="m6 6 12 12M18 6 6 18"/>',
+  share: '<path d="M12 15V3M8 7l4-4 4 4M6 11H5v10h14V11h-1"/>',
   arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
   trend: '<path d="M3 17l6-6 4 4 8-8M15 7h6v6"/>',
   check: '<path d="m5 12 5 5 9-10"/>',
@@ -40,7 +41,7 @@ export function icon(name, cls = "") {
 
 export const C = {
   paper: "#EEF1F3", ink: "#1A2330", sign: "#FFC20E", miss: "#B4236C", route: "#1F5FA8", mute: "#5F6B79",
-  land: "#DCE2E7", rule: "#C9D0D7",
+  land: "#DCE2E7", rule: "#C9D0D7", quiet: "#8A95A2",   // quiet: every bar that isn't the point of the chart
 };
 // diverging: better than average (blue) <- neutral gray -> worse (magenta)
 const DIV = ["#1F5FA8", "#7FA3D1", "#9AA3AD", "#D488AE", "#B4236C"];
@@ -50,10 +51,10 @@ export function divColor(delta, step = 0.03) {
   return DIV[i];
 }
 export const DIV_STEPS = DIV;
-// sequential magenta, light -> dark (magnitude of lateness)
+// sequential grey, light -> dark (magnitude); the one worst value is drawn in magenta by the chart
 export function seqColor(t) {
   t = Math.max(0, Math.min(1, t));
-  const a = [0xF3, 0xD9, 0xE5], b = [0xB4, 0x23, 0x6C];
+  const a = [0xD5, 0xDB, 0xE1], b = [0x7C, 0x88, 0x96];
   return `rgb(${a.map((v, i) => Math.round(v + (b[i] - v) * t)).join(",")})`;
 }
 
@@ -64,7 +65,43 @@ export const $ = (s, el = document) => el.querySelector(s);
 export const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 export const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+/** A clock time the way this device writes them (6:24 PM or 18:24). t: 1824 or "18:24". */
+const CLOCK = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit", timeZone: "UTC" });
+export function clockTime(t) {
+  if (t == null || t === "") return "";
+  const [h, m] = typeof t === "string" ? t.split(":").map(Number) : [Math.floor(t / 100) % 24, t % 100];
+  return CLOCK.format(new Date(Date.UTC(2000, 0, 1, h, m)));
+}
+
+// ---- page changes: the airport code you tap grows into the airport page's headline (browsers with view transitions)
+const VT = "apt-code";
+const clearNames = () => { for (const e of document.querySelectorAll("[data-vt]")) { e.style.viewTransitionName = ""; delete e.dataset.vt; } document.querySelector(".vt-ghost")?.remove(); };
+function nameFor(el) {
+  clearNames();
+  for (const h of document.querySelectorAll(".apt-head h1")) { h.style.viewTransitionName = "none"; h.dataset.vt = "1"; }
+  el.style.viewTransitionName = VT; el.dataset.vt = "1";
+}
+/** Open an airport from a map dot at (x, y) on screen. */
+export function openAirport(code, x, y) {
+  if (x != null) {
+    const g = document.createElement("span");
+    g.className = "vt-ghost"; g.textContent = code; g.style.left = `${x}px`; g.style.top = `${y}px`;
+    document.body.appendChild(g); nameFor(g);
+  }
+  location.href = `airport.html?code=${code}`;
+}
+document.addEventListener("click", (e) => {
+  const a = e.target.closest?.('a[href*="airport.html?code="]');
+  if (a && !e.defaultPrevented && !e.metaKey && !e.ctrlKey && !e.shiftKey && e.button === 0) nameFor(a.querySelector(".fact-code") || a);
+});
+// coming back: shrink into the same place first, then forget it
+for (const ev of ["pageswap", "pagereveal"]) addEventListener(ev, (e) => { e.viewTransition?.ready?.catch(() => {}); e.viewTransition?.finished?.catch(() => {}); });   // a skipped one is fine
+addEventListener("pagereveal", (e) => { e.viewTransition ? e.viewTransition.finished.then(clearNames, clearNames) : clearNames(); });
+addEventListener("pageshow", (e) => { if (e.persisted && !("onpagereveal" in window)) clearNames(); });
+
+/** The header is written into each page, so it's there from the first frame; this only covers a page without one. */
 export function nav(active) {
+  if (document.querySelector(".nav")) return;
   const el = document.createElement("header");
   el.className = "nav";
   el.innerHTML = `<a class="brand" href="index.html">${icon("plane", "brand-ic")}<span>Layover Risk</span></a>

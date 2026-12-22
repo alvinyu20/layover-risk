@@ -1,4 +1,4 @@
-import { nav, icon, grade, getJSON, divColor, DIV_STEPS, pct, num, esc, tip, $, $$, C, CARRIER_NAMES } from "./ui.js";
+import { nav, icon, grade, getJSON, divColor, DIV_STEPS, pct, num, esc, tip, openAirport, $, $$, C, CARRIER_NAMES } from "./ui.js";
 import { WorldMap } from "./map.js";
 import { delayClock, monthBars } from "./charts.js";
 
@@ -19,7 +19,8 @@ const map = new WorldMap($("#map"), world, {
       (a.us ? `<br>${icon("plane")} ${num(Math.round(a.n_dep / 365))} departures a day` : "") +
       (G(d.code).t || G(d.code).c ? `<br><span class="tip-g">${G(d.code).t ? `${grade(G(d.code).t.g, "Transfer")} transfer ` : ""}${G(d.code).c ? `${grade(G(d.code).c, "Comfort")} comfort` : ""}</span>` : ""), e.clientX, e.clientY);
   },
-  onClick: (d) => { location.href = href(d.code); },
+  onClick: (d, x, y) => openAirport(d.code, x, y),
+  fill: true,
 });
 const usAvg = nat.arr_ot;
 const intlAvg = 1 - 0.24;
@@ -82,7 +83,7 @@ function show(r, animate = true) {
   const codes = Object.keys(A).filter((c) => r === "world" || area(c) === r), inR = new Set(codes);
   const us = r === "world" || r === "na";
   $$(".regions [data-r]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.r === r));
-  map.ar = small && r !== "world" ? 0.85 : undefined;      // a phone has height to spare
+  $("#map").classList.toggle("is-world", r === "world");
   map.region(r, animate); map.filter((c) => inR.has(c));
   map.setLabels(HUBS[r].slice(0, small ? 6 : 10).map((c) => ({ lon: A[c].lon, lat: A[c].lat, text: c, size: 12, dx: 8 })));
 
@@ -116,6 +117,7 @@ function show(r, animate = true) {
   }).join("");
 
   // ---- top 10s: [title, icon, rows, format, bad?, bar length, US only?]
+  // only the first bar of a list is coloured; the rest are there to compare with it
   const share = (v, rows) => v / rows[0][1], inv = (v, rows) => rows[0][1] / v, late = (v, rows) => (1 - v) / (1 - rows[0][1]);
   const P = (d) => (v) => pct(v, d), H = (v) => `${num(v)} h`;
   const conn = (a) => (major(a) ? a.conn : null);
@@ -139,7 +141,7 @@ function show(r, animate = true) {
     return `<article class="board" data-open="false"><h3>${icon(ic)}${esc(title)}${usOnly ? `<span class="tag">US</span>` : ""}</h3><ol>${rows.map(([c, v], k) => {
       const more = k >= 5 ? "more" : "";
       if (v == null) return `<li class="named ${more}"><a href="${href(c)}">${c}</a><span class="place">${esc(A[c].city || "")}</span>${grade(G(c).c, "Comfort")}</li>`;
-      return `<li class="${more}"><a href="${href(c)}" title="${esc(place(A[c]))}">${c}</a><span class="bar"><i style="width:${(len(v, rows) * 100).toFixed(0)}%;background:${col}"></i></span><span class="v">${fmt(v)}</span></li>`;
+      return `<li class="${more}"><a href="${href(c)}" title="${esc(place(A[c]))}">${c}</a><span class="bar"><i style="width:${(len(v, rows) * 100).toFixed(0)}%;background:${k ? C.quiet : col}"></i></span><span class="v">${fmt(v)}</span></li>`;
     }).join("")}</ol>${rows.length > 5 ? `<button class="quiet more-btn" aria-expanded="false">Show ${rows.length}</button>` : ""}</article>`;
   }).join("");
   $("#gaps").textContent = us ? "" : kOt ? "Cancellations, taxi times and weather are only available for US airports."
@@ -157,7 +159,7 @@ function show(r, animate = true) {
       ? `<span class="codes">${l.map((c) => `<a href="${href(c)}" title="${esc(place(A[c]))}">${c}</a>`).join("") || "–"}</span>`
       : `<span class="bar"><i style="width:${((l.length / gMax) * 100).toFixed(0)}%;background:${C.ink}"></i></span><span class="v">${l.length}</span>`}</li>`).join("")}</ol></div>` : "");
   if (us) { delayClock($("#nat-clock"), nat.hour, { size: 280 }); drawAirlines($("#airlines")); }
-  if (months) monthBars($("#nat-months"), months.v, { color: C.miss, fmt: (v) => `${pct(v)} more than 15 min late`, label: (v) => pct(v) });
+  if (months) monthBars($("#nat-months"), months.v, { markLow: true, fmt: (v) => `${pct(v)} more than 15 min late`, label: (v) => pct(v) });
 
   $("#period").textContent = [
     GR && pleasant.length ? `Comfort: ${GR.comfort_src.name} passenger survey.` : "",
@@ -169,7 +171,7 @@ function show(r, animate = true) {
 function drawAirlines(host) {
   const al = nat.airlines, amax = Math.max(...al.map((a) => a[2])), amin = Math.min(...al.map((a) => a[2]));
   host.innerHTML = `<ol class="airlines">${al.map(([m, , o]) =>
-    `<li><span class="al-name">${esc(CARRIER_NAMES[m] || m)}</span><span class="bar"><i style="width:${(20 + 80 * (o - amin) / (amax - amin || 1)).toFixed(0)}%;background:${C.route}"></i></span><span class="v">${pct(o)}</span></li>`).join("")}</ol>`;
+    `<li><span class="al-name">${esc(CARRIER_NAMES[m] || m)}</span><span class="bar"><i style="width:${(20 + 80 * (o - amin) / (amax - amin || 1)).toFixed(0)}%;background:${o === amax ? C.route : C.quiet}"></i></span><span class="v">${pct(o)}</span></li>`).join("")}</ol>`;
 }
 function fmtM(s) { return new Date(s.replace("_", "-") + "-01T00:00:00Z").toLocaleString("en-US", { month: "short", year: "numeric", timeZone: "UTC" }); }
 
