@@ -581,6 +581,18 @@ function timeline(I, O, r, L) {
     <p class="caption">${spare < 0 ? `You'd usually need ${lo} to ${hi} min, so you're counting on an early landing, a short walk or a late departure.` : `Minutes, on a typical day. You'd usually need ${lo} to ${hi} min in all.`}</p></div>`;
 }
 
+/** How odds like these have turned out, from the track record (US flights only, so nothing for other hubs). */
+function recordLine(r) {
+  const t = engine.record;
+  if (r.model !== "A" || !t?.months?.length) return "";
+  const b = t.bins.findIndex((lo, i) => i < t.bins.length - 1 && r.pMiss >= lo && (r.pMiss < t.bins[i + 1] || t.bins[i + 1] >= 1));
+  const [n, , hit] = t.months.reduce((a, m) => a.map((v, i) => v + m.bins[b][i]), [0, 0, 0]);
+  if (n < 300) return "";
+  const P = (v) => Math.round(v * 100);
+  const when = t.months.length > 1 ? "When we've said" : `In ${new Date(`${t.months[0].month}-01T00:00:00Z`).toLocaleDateString("en-US", { month: "long", timeZone: "UTC" })}, when we said`;
+  return `<a class="record-line" href="record.html">${icon("trend")}<span>${when} ${P(t.bins[b])}–${P(t.bins[b + 1])}%, <b>${pct(hit / n)}%</b> missed it. <u>Track record</u></span></a>`;
+}
+
 function renderConn(I, O, r) {
   const hub = I.dest, A = engine.apt(hub) || {};
   const el = document.createElement("article");
@@ -605,6 +617,7 @@ function renderConn(I, O, r) {
         ${hubGrades(hub)}
         <div class="meta"><span>${icon("clock")}${fmtDur(L)} layover</span><span>${icon("layers")}${conf}</span></div>
       </div>
+      ${recordLine(r)}
       ${alerts.map((a) => `<p class="alert">${a}</p>`).join("")}
     </div>
     <div class="conn-side">

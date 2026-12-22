@@ -19,10 +19,10 @@ export class Engine {
       return r.json();
     };
     const opt = async (p) => { try { return await j(p); } catch { return null; } };
-    [this.A, this.B, this.C, this.airports, this.carriers, this.routes, this.meta, this.intl, this.wx, this.nas, this.grades] =
+    [this.A, this.B, this.C, this.airports, this.carriers, this.routes, this.meta, this.intl, this.wx, this.nas, this.grades, this.record] =
       await Promise.all([j("model/A.json"), j("model/B.json"), j("model/C.json"), j("data/airports.json"),
         j("data/carriers.json"), j("data/routes.json"), j("data/meta.json"), j("data/intl.json"),
-        opt("data/live/wx.json"), opt("data/live/nas.json"), opt("data/grades.json")]);
+        opt("data/live/wx.json"), opt("data/live/nas.json"), opt("data/grades.json"), opt("data/track_record.json")]);
     for (const m of [this.A, this.B, this.C]) prepareModel(m);
     if (this.A.vocab?.mkt?.length) BTS_CARRIERS = new Set(this.A.vocab.mkt.filter((c) => !(c in DEFUNCT)));
     this.base = base;

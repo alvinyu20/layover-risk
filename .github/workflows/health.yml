@@ -1,0 +1,35 @@
+name: Health check
+
+# Looks once a day for anything that quietly stopped updating (flight data, flight times, live weather, the track
+# record, failed runs). A problem becomes one GitHub issue assigned to the owner, so GitHub emails him; it closes itself.
+
+on:
+  schedule:
+    - cron: "41 16 * * *"
+  workflow_dispatch:
+    inputs:
+      pretend:
+        description: "Test the alert by pretending this check failed (e.g. weather)"
+        default: ""
+
+permissions:
+  contents: read
+  actions: read
+  issues: write
+
+concurrency:
+  group: health
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          PRETEND: ${{ inputs.pretend }}
+        run: python pipeline/health.py --issue --pretend "$PRETEND"

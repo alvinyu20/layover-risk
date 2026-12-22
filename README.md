@@ -48,6 +48,8 @@ commands, current status, next steps).
 | `pipeline/gate.py` | Quality gate: blocks deploying a model that is worse or miscalibrated |
 | `pipeline/experiments.py` | Rolling-origin experiments behind the design choices (`docs/rolling_experiments.json`) |
 | `pipeline/common.py` | Shared helpers (time zones, holidays, monthly statistics) |
+| `pipeline/track_record.py` | Grades past odds against what the flights did (`record.html`) |
+| `pipeline/health.py` | Daily check that nothing has quietly stopped updating |
 | `pipeline/grades.py` | Letter grades for airports (transfer and comfort), from `airport_grades.json` |
 | `pipeline/fetch_live.py` | Hourly METAR/TAF + FAA airport status for the site |
 | `pipeline/intl_data.json` | Curated international punctuality and transfer-procedure data (125 hubs) |

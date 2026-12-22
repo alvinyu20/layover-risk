@@ -36,6 +36,8 @@ jobs:
       deployed: ${{ steps.commit.outputs.deployed }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0      # track_record.py replays older versions of the site
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
@@ -90,6 +92,10 @@ jobs:
           gh release view training-data >/dev/null 2>&1 || \
             gh release create training-data --title "Training data" --notes "Slim BTS parquet and hourly airport weather features, produced by the Update model workflow."
           gh release upload training-data raw/*.parquet wx/wx_hourly.parquet --clobber
+
+      - name: Grade past odds on the new months (track record)
+        working-directory: pipeline
+        run: python -u track_record.py ../raw ../web || echo "::warning::Track record not updated; the health check will raise it"
 
       - name: Build simulated connections
         working-directory: pipeline

@@ -28,6 +28,10 @@ rules. Personal project by Alvin.
 - `.github/workflows/update-model.yml` ("Update model"): manual only (`window`=39 months,
   `force`=false). See "Monthly update" below.
 
+- `.github/workflows/health.yml` ("Health check"): daily. `pipeline/health.py --issue` keeps one GitHub issue, assigned to Alvin, open while
+  flight data, flight times, live weather, the track record or a workflow run is stale or failed. Test it with `pretend=weather`.
+  It lets missing BTS data slide until the 25th.
+
 ## Architecture / key files
 Pipeline (Python 3.13, `pipeline/requirements.txt` pins versions), in run order:
 1. `fetch_bts.py`: BTS zips -> slim monthly `raw/bts_YYYY_MM.parquet` (`--zips` converts local zips).
@@ -45,6 +49,9 @@ Pipeline (Python 3.13, `pipeline/requirements.txt` pins versions), in run order:
    Ends by running `grades.py` (also run by `refresh_intl.py`): `web/data/grades.json`, the airport letter grades.
    Transfer = `conn` curve in the US, published minimum connection time elsewhere; comfort = AirHelp survey letters.
    Source is the hand-kept `airport_grades.json`; it must never hold AirHelp's raw scores. Rules in METHODOLOGY "Airport grades".
+   Before all this, `track_record.py ../raw ../web` grades new months: replays the site from git as it stood before each month
+   (`score_record.mjs` runs that copy's own `engine.js`) and appends to `web/data/track_record.json`. Never edit or regrade old months.
+   Shown on `record.html` + `js/record.js` and as a line on each US result. Needs full git history.
 7. Checks: `test_parity.py` (writes cases, runs `test_parity.mjs` against `web/js/gbm.js`; fails if
    any |JS - Python| > 1e-6), `test_scenarios.mjs` (behaviour checks via `web/js/engine.js`),
    `gate.py` (quality gate).
@@ -172,6 +179,8 @@ BTS refuses connections from cloud servers, so downloads run on Alvin's computer
 - Carrier quirks in `engine.js`: `CARRIER_ALIAS` maps HA to AS; `DEFUNCT` flags NK (stopped May 2026).
 
 ## Next steps (prioritized)
+0. Watch the track record: October 2026 came out too gloomy (said 9.7%, happened 7.1%). If November and December (graded about Jan 20 and
+   Feb 20, 2027) agree, look at how strongly the model leans on the last three months. Don't retune on one month.
 1. Alvin to check the flight form on his iPhone; fix what he reports.
 2. Find published connection times for the ungraded hubs (NRT, IST, ZRH, BKK first); source-check the transfer rules of the 57 newer hubs, those he is likeliest to use first.
 3. Australia BITRE, only if the files can be downloaded on his Mac (monthly route averages; can't test the model).

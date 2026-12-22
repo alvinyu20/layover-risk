@@ -250,6 +250,26 @@ out of departures operated.
   such on the site. 125 hubs have hand-written transfer rules; any other airport gets typical
   times and its region's punctuality.
 
+## Track record
+
+Each month's odds are graded on flights the model never saw (`pipeline/track_record.py`, shown on `record.html`):
+
+1. Take the whole site from git as it stood before the month began. For October to December 2026 the site hadn't been running long
+   enough, so those months use the newest version trained only on earlier months, and are graded afterwards. From January 2027 the odds
+   are fixed before the first flight leaves.
+2. Draw 20,000 real US connections from that month (same airline, 30-240 min layover, drawn as in training) and ask that version for its
+   odds, with no weather forecast.
+3. Replay them with the flights' actual times. Required transfer time isn't observed, so the outcome is the share of the site's own 20
+   equally likely transfer times that would have missed. This tests delays and cancellations, not the transfer-time model.
+
+Months are never regraded. US flights only.
+
+**October 2026** (version trained through September): said 9.7%, happened 7.1%. Every band came out lower than said, by about a fifth to
+two fifths. The month's late share (19.6%) was close to October 2025's (19.8%), and the site's inputs matched the training pipeline's on
+4,000 connections (9.37% both ways), so this is the model being too gloomy, not a fault in the site. A likely cause is that its
+three-month statistics came from a poor July and August; that hasn't been tested. The year-ahead backtest shows no such bias for October
+(26.8% predicted, 26.2% observed). One month isn't enough to retune on.
+
 ## Airport grades
 
 Two letters per airport, never blended. They don't feed the risk number.
