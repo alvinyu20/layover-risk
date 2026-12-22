@@ -42,6 +42,9 @@ Pipeline (Python 3.13, `pipeline/requirements.txt` pins versions), in run order:
    Run `export_callsign_routes.py` first (it reads `web/data/callsigns/`).
 6. `airport_stats.py`: `web/data/airport_stats.json` (417 airports, 12 boards; Europe boards rank
    measured figures only).
+   Ends by running `grades.py` (also run by `refresh_intl.py`): `web/data/grades.json`, the airport letter grades.
+   Transfer = `conn` curve in the US, published minimum connection time elsewhere; comfort = AirHelp survey letters.
+   Source is the hand-kept `airport_grades.json`; it must never hold AirHelp's raw scores. Rules in METHODOLOGY "Airport grades".
 7. Checks: `test_parity.py` (writes cases, runs `test_parity.mjs` against `web/js/gbm.js`; fails if
    any |JS - Python| > 1e-6), `test_scenarios.mjs` (behaviour checks via `web/js/engine.js`),
    `gate.py` (quality gate).
@@ -127,6 +130,8 @@ BTS refuses connections from cloud servers, so downloads run on Alvin's computer
   high ones. Model left unchanged on purpose: one country isn't enough to recalibrate every hub.
 - International punctuality: 24 UK airports (UK CAA), 42 Brazilian (ANAC), 24 ACI hubs with their own
   EUROCONTROL seasonality, 56 more European airports estimated from EUROCONTROL.
+- Airport grades (2026-12-21): 199 transfer (177 US, 22 foreign hubs), 204 comfort. AirHelp's terms neither allow nor forbid
+  reuse; Alvin chose to go ahead with letters only, credited (from chats).
 - No API keys and nothing paid. Alvin ruled out paid lookups on 2026-12-21 (from chats).
 
 ## Known issues / gotchas
@@ -151,7 +156,7 @@ BTS refuses connections from cloud servers, so downloads run on Alvin's computer
 
 ## Next steps (prioritized)
 1. Alvin to check the flight form on his iPhone; fix what he reports.
-2. Source-check the transfer rules of the 57 newer hubs, those he is likeliest to use first.
+2. Find published connection times for the ungraded hubs (NRT, IST, ZRH, BKK first); source-check the transfer rules of the 57 newer hubs, those he is likeliest to use first.
 3. Australia BITRE, only if the files can be downloaded on his Mac (monthly route averages; can't test the model).
 4. A second country with flight-level data would show whether model B's low-risk overstatement is general;
    recalibrate only then.

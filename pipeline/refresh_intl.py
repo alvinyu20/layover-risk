@@ -8,6 +8,7 @@ usage: python refresh_intl.py ../web
 import json, os, sys
 import airportsdata
 from airport_stats import intl_airports
+import grades
 
 here, web = os.path.dirname(os.path.abspath(__file__)), sys.argv[1]
 idata = json.load(open(os.path.join(here, "intl_data.json")))
@@ -19,3 +20,4 @@ us = {c: a for c, a in st["airports"].items() if a["us"]}
 st["airports"] = {**us, **intl_airports(airportsdata.load("IATA"), set(us))}
 json.dump(st, open(p, "w"), separators=(",", ":"))
 print(len(st["airports"]), "airports,", len(us), "in the US data")
+grades.build(web)

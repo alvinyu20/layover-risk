@@ -1,9 +1,10 @@
-import { nav, icon, getJSON, divColor, DIV_STEPS, pct, num, esc, tip, $, $$, C, CARRIER_NAMES } from "./ui.js";
+import { nav, icon, grade, getJSON, divColor, DIV_STEPS, pct, num, esc, tip, $, $$, C, CARRIER_NAMES } from "./ui.js";
 import { WorldMap } from "./map.js";
 import { delayClock } from "./charts.js";
 
 nav("airports");
-const [world, S] = await Promise.all([getJSON("data/world.json"), getJSON("data/airport_stats.json")]);
+const [world, S, GR] = await Promise.all([getJSON("data/world.json"), getJSON("data/airport_stats.json"), getJSON("data/grades.json").catch(() => null)]);
+const G = (c) => GR?.airports?.[c] || {};
 const A = S.airports, nat = S.national, B = S.boards;
 const href = (c) => `airport.html?code=${c}`;
 const place = (a) => [a.city, a.sub || (a.country !== "US" ? a.country : "")].filter(Boolean).join(", ");
@@ -15,7 +16,8 @@ const map = new WorldMap($("#map"), world, {
     const a = A[d.code];
     tip(`<b class="tip-code">${d.code}</b> ${esc(place(a))}<br>${icon("clock")} ${pct(a.arr_ot)} on time` +
       (a.conn != null ? `<br>${icon("route")} ${pct(a.conn, 1)} miss a 1 h connection` : "") +
-      (a.us ? `<br>${icon("plane")} ${num(Math.round(a.n_dep / 365))} departures a day` : ""), e.clientX, e.clientY);
+      (a.us ? `<br>${icon("plane")} ${num(Math.round(a.n_dep / 365))} departures a day` : "") +
+      (G(d.code).t || G(d.code).c ? `<br><span class="tip-g">${G(d.code).t ? `${grade(G(d.code).t.g, "Transfer")} transfer ` : ""}${G(d.code).c ? `${grade(G(d.code).c, "Comfort")} comfort` : ""}</span>` : ""), e.clientX, e.clientY);
   },
   onClick: (d) => { location.href = href(d.code); },
 });
@@ -63,10 +65,12 @@ $("#facts").innerHTML = facts.map(([ic, code, v, l]) =>
 
 // ---------------------------------------------------------------- boards
 const boards = [
+  ...(GR ? [["Smoothest transfers, international", "globe", GR.boards.transfer_intl, (v) => `${v} min`, false],
+    ["Most pleasant", "seat", GR.boards.comfort.map((c) => [c, null]), null, false]] : []),
   ["Most on time", "clock", B.most_punctual, (v) => pct(v), false],
   ["Least on time", "clock", B.least_punctual, (v) => pct(v), true],
-  ["Easiest to connect", "route", B.easiest_connect, (v) => pct(v, 1), false],
-  ["Hardest to connect", "route", B.hardest_connect, (v) => pct(v, 1), true],
+  ["Smoothest transfers, US", "route", B.easiest_connect, (v) => pct(v, 1), false],
+  ["Toughest transfers, US", "route", B.hardest_connect, (v) => pct(v, 1), true],
   ["Most cancellations", "cancel", B.most_cancellations, (v) => pct(v, 1), true],
   ["Longest taxi out", "taxi", B.longest_taxi, (v) => `${v} min`, true],
   ["Stormiest", "storm", B.stormiest, (v) => `${v} h`, true],
@@ -83,7 +87,8 @@ $("#boards").innerHTML = boards.map(([title, ic, rows, fmt, bad], i) => {
   return `<article class="board" data-open="false"><h3>${icon(ic)}${esc(title)}</h3><ol>${rows.map(([c, v], k) => {
     // the longest bar always belongs to the #1 entry: lateness for "least on time", ease (lowest miss rate) for "easiest"
     const w = /least on time/i.test(title) ? (1 - v) / Math.max(...rows.map((r) => 1 - r[1]))
-      : /Easiest/.test(title) ? mn / v : v / mx;
+      : /Smoothest/.test(title) ? mn / v : v / mx;
+    if (v == null) return `<li class="named ${k >= 5 ? "more" : ""}"><a href="${href(c)}">${c}</a><span class="place">${esc(A[c]?.city || "")}</span>${grade(G(c).c, "Comfort")}</li>`;
     return `<li class="${k >= 5 ? "more" : ""}"><a href="${href(c)}" title="${esc(place(A[c] || {}))}">${c}</a><span class="bar"><i style="width:${(w * 100).toFixed(0)}%;background:${col}"></i></span><span class="v">${fmt(v)}</span></li>`;
   }).join("")}</ol>${rows.length > 5 ? `<button class="quiet more-btn" aria-expanded="false">Show ${rows.length}</button>` : ""}</article>`;
 }).join("");
@@ -100,4 +105,4 @@ $("#airlines").innerHTML = `<ol class="airlines">${al.map(([m, n, ot, cx]) =>
   `<li><span class="al-name">${esc(CARRIER_NAMES[m] || m)}</span><span class="bar"><i style="width:${(20 + 80 * (ot - amin) / (amax - amin || 1)).toFixed(0)}%;background:${C.route}"></i></span><span class="v">${pct(ot)}</span></li>`).join("")}</ol>`;
 
 const fmtM = (s) => new Date(s.replace("_", "-") + "-01T00:00:00Z").toLocaleString("en-US", { month: "short", year: "numeric", timeZone: "UTC" });
-$("#period").textContent = `US data: ${fmtM(S.period[0])} – ${fmtM(S.period[1])}, ${num(nat.n)} flights (BTS). Weather: 3 years of airport observations (IEM). Europe: ACI 2025.`;
+$("#period").textContent = (GR ? `Most pleasant: ${GR.comfort_src.name} passenger survey. ` : "") + `US data: ${fmtM(S.period[0])} – ${fmtM(S.period[1])}, ${num(nat.n)} flights (BTS). Weather: 3 years of airport observations (IEM). Europe: ACI 2025.`;

@@ -1,5 +1,5 @@
 import { Engine, DEFUNCT } from "./engine.js";
-import { nav, icon, esc, $, $$, C, reducedMotion, CARRIER_NAMES } from "./ui.js";
+import { nav, icon, grade, esc, $, $$, C, reducedMotion, CARRIER_NAMES } from "./ui.js";
 import { parseBooking } from "./booking.js";
 import { WorldMap, boundsFor } from "./map.js";
 
@@ -441,6 +441,13 @@ const SHORT = (label) => {
 const FACTOR_SHORT = (label) => label.replace("Your inbound flight's track record", "Inbound flight's record").replace("Time you need to change planes", "Your transfer time")
   .replace("Season and holidays", "Season & holidays").replace(/^Connecting at (\w+)$/, "$1 vs other hubs");
 
+/** The connecting airport's letter grades; the airport page explains them. */
+function hubGrades(hub) {
+  const g = engine.grades?.airports?.[hub];
+  if (!g) return "";
+  return `<a class="hubg" href="airport.html?code=${esc(hub)}">${g.t ? `<span>${grade(g.t.g, "Transfer")}transfer</span>` : ""}${g.c ? `<span>${grade(g.c, "Comfort")}comfort</span>` : ""}</a>`;
+}
+
 function renderConn(I, O, r) {
   const hub = I.dest, A = engine.apt(hub) || {};
   const el = document.createElement("article");
@@ -455,6 +462,7 @@ function renderConn(I, O, r) {
       <div class="apt"><a href="airport.html?code=${esc(hub)}">${esc(hub)}</a> <span>${esc(A.city || A.name || "")}</span></div>
       <div class="pct">${pct(r.pMiss)}<small>%</small></div>
       <div class="what"><b>${band(r.pMiss)}</b>of missing ${esc(O.carrier)} ${esc(O.number)} to ${esc(O.dest)}</div>
+      ${hubGrades(hub)}
       <div class="meta"><span>${icon("clock")}${Math.floor(L / 60) ? Math.floor(L / 60) + " h " : ""}${L % 60} min layover</span>
         <span>${icon("walk")}~${Math.round(r.tMedian)} min to change planes</span><span>${icon("layers")}${conf}</span></div>
     </div>

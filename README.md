@@ -24,7 +24,7 @@ routes, and times from an old schedule are flagged until you check them against 
   shows its confidence level.
 
 The **Airports** page is a world map of every airport the site knows, with top-10 boards (most and
-least punctual, hardest to connect, stormiest, foggiest and more). Each airport has its own page:
+least punctual, hardest to connect, stormiest, foggiest and more). Airports also get letter grades for transfers and comfort. Each airport has its own page:
 delays by hour, the best time of day to connect, a three-year trend, delay causes, a weather year,
 its top routes on a map and, for international hubs, what a connection there involves.
 
@@ -48,6 +48,7 @@ commands, current status, next steps).
 | `pipeline/gate.py` | Quality gate: blocks deploying a model that is worse or miscalibrated |
 | `pipeline/experiments.py` | Rolling-origin experiments behind the design choices (`docs/rolling_experiments.json`) |
 | `pipeline/common.py` | Shared helpers (time zones, holidays, monthly statistics) |
+| `pipeline/grades.py` | Letter grades for airports (transfer and comfort), from `airport_grades.json` |
 | `pipeline/fetch_live.py` | Hourly METAR/TAF + FAA airport status for the site |
 | `pipeline/intl_data.json` | Curated international punctuality and transfer-procedure data (125 hubs) |
 | `pipeline/fetch_intl.py` | UK CAA, EUROCONTROL and ANAC (Brazil) punctuality -> `pipeline/intl_measured.json` |

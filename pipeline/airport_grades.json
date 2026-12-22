@@ -1,0 +1,154 @@
+{
+ "_about": "Sources for the airport letter grades (see docs/METHODOLOGY.md, 'Airport grades'). comfort: our letters, on a curve, from the average of the Experience and Facilities & Comfort scores in the AirHelp Score 2026 passenger survey; AirHelp's own scores are not reproduced here, on purpose. comfort_top: the ten best of the airports on the site, in order. transfer: shortest international-to-international connection on one ticket, in minutes, as published: [minutes, who says so, link, note]. Leave an airport out rather than guess.",
+ "checked": "2026-12-21",
+ "comfort_src": {
+  "name": "AirHelp Score 2026",
+  "url": "https://www.airhelp.com/en-int/airhelp-score/"
+ },
+ "comfort": {
+  "A": "ADL AMS ATL AUH AUS BAH BKI BLL BLR BNA BOM BOS BRI BWI CCU CHS CLT CPT CTS DEL DFW DMM DOH DPS DUR DXB FLN FOR FUK GVA HKG HND HYD IST ITM JAI JED KEF KIX KUL LAS LCY LPA MCT NRT PDX PEK PHL PKX PNQ PRN PTY REC RSW RUH SAN SAT SDU SHJ SIN TPA VCP WAW YTZ YYC ZRH",
+  "B": "AEP ALC AMD AMM AUA BCN BEL BHX BKK BOG BSB BVA CAI CDG CHC CJU CLJ CLO CNF CPH CTA CVG CWB DAD DAL DEN DTW DUS EDI ESB EZE FCO FLR FRA GDL GDN GIG GMP GRU HEL HOU IAD IAH ICN JNB KOJ KWI LAX LHR LYS MAA MAD MCO MIA MRS MTY MUC NAP NBO NGO OOL OPO ORK PHX PUS PVR SCL SDQ SFO SGN SHA SJD SLC SOF SSA SVQ SYD TLL TLS TPE VCE VLC YOW YWG",
+  "C": "ADB AKL ARN ATH AYT BEG BER BFS BIO BNE BOD BOO BRS BRU BSL BUD CAG CAN CBR CGH CGN CLE CMN COV CSX CUN DCA DLM DUB FAO GOT GYE HAJ HAN HNL JAX JFK KCH KRK LBA LCA LGA LGW LIM LIN LPL LTN MDE MDW MED MEX MLA MXP NCE NCL NUE ORD ORY OSL PMI PMO PRG PSA PVG RAK RDU RIX SAW SEA SKG STL VIE VNO WLG WRO YEG YHZ YVR YYZ",
+  "D": "ACE AGP BGO BGY BLQ BTS CEB COK CTG CUZ ECN EIN EWR FLL FUE HAM IBZ ISB KHI LHE LIS LUX MAN MCI MEL MNL MSP NTE POA PUJ RHO SPU STN STR TFN TFS TRN YUL ZAG",
+  "F": "BGI CMB CRL FNC HER HRG OTP PER TIA TRD TUN"
+ },
+ "comfort_top": [
+  "SIN",
+  "DXB",
+  "DOH",
+  "HYD",
+  "RUH",
+  "BNA",
+  "KIX",
+  "CPT",
+  "REC",
+  "JED"
+ ],
+ "transfer": {
+  "VIE": [
+   30,
+   "Austrian",
+   "https://www.austrian.com/lt/en/vienna-airport",
+   "Within Star Alliance."
+  ],
+  "MUC": [
+   30,
+   "Lufthansa",
+   "https://business.lufthansagroup.com/de/en/programs-and-advantages/experts/at-the-airport",
+   "The page gives no conditions."
+  ],
+  "HEL": [
+   40,
+   "Finnair",
+   "https://www.finnair.com/is-en/smooth-travelling-at-helsinki-airport/connecting-flights",
+   "45 min when entering Schengen."
+  ],
+  "AUH": [
+   45,
+   "Etihad, via Skift",
+   "https://skift.com/2025/06/23/why-just-30-minutes-can-strain-the-system-middle-east-airspace-crisis-hits-gulf-hubs/",
+   "Not for US flights."
+  ],
+  "CPH": [
+   45,
+   "SAS",
+   "https://www.flysas.com/ca-en/travel-info/at-the-airport/connecting-flights",
+   "Flights beyond Europe; varies by route and terminal."
+  ],
+  "ARN": [
+   45,
+   "SAS",
+   "https://www.flysas.com/ca-en/travel-info/at-the-airport/connecting-flights",
+   "Flights beyond Europe; varies by route and terminal."
+  ],
+  "OSL": [
+   45,
+   "SAS",
+   "https://www.flysas.com/ca-en/travel-info/at-the-airport/connecting-flights",
+   "Flights beyond Europe; varies by route and terminal."
+  ],
+  "KEF": [
+   45,
+   "schedule data, via Travelvient",
+   "https://travelvient.com/guides/minimum-connection-time-reykjavik-2026/"
+  ],
+  "AMS": [
+   50,
+   "KLM",
+   "https://www.klm.com/information/airport/transfers"
+  ],
+  "SIN": [
+   60,
+   "Japan Airlines",
+   "https://www.jal.co.jp/jp/en/inter/airport/sin/transit/index.html",
+   "The default for airlines without their own figure is 90 min."
+  ],
+  "HKG": [
+   60,
+   "Japan Airlines",
+   "https://www.jal.co.jp/jp/en/inter/airport/hkg/transit/index.html"
+  ],
+  "TPE": [
+   60,
+   "Japan Airlines",
+   "https://www.jal.co.jp/jp/en/inter/airport/tpe/transit/index.html",
+   "90 min between Terminals 1 and 2."
+  ],
+  "ICN": [
+   60,
+   "Korean Air",
+   "https://www.koreanair.com/contents/plan-your-travel/at-the-airport/boarding-procedure/transfer?hl=en",
+   "90 min from Terminal 2 to Terminal 1."
+  ],
+  "DOH": [
+   60,
+   "Japan Airlines",
+   "https://www.jal.co.jp/jp/en/inter/airport/doh/transit/index.html",
+   "Skift reports 45 min."
+  ],
+  "DXB": [
+   60,
+   "Skift",
+   "https://skift.com/2025/06/23/why-just-30-minutes-can-strain-the-system-middle-east-airspace-crisis-hits-gulf-hubs/",
+   "Reported as the shortest, not a formal minimum."
+  ],
+  "FRA": [
+   60,
+   "Lufthansa",
+   "https://irreg.lufthansaexperts.com/en/news/frankfurt-airport-increase-of-the-minimum-connecting-time-mct-to-60-minutes.html",
+   "35 to 60 min depending on the route."
+  ],
+  "CDG": [
+   60,
+   "Air France, via CAPA",
+   "https://centreforaviation.com/news/air-france-increases-minimum-connecting-time-at-paris-cdg-1217750",
+   "Air France has raised it to 80 min for set dates."
+  ],
+  "YYZ": [
+   60,
+   "Air Canada",
+   "https://www.aircanada.com/en/travelinfo/airport/connectiontimes.html"
+  ],
+  "YVR": [
+   60,
+   "Air Canada",
+   "https://www.aircanada.com/en/travelinfo/airport/connectiontimes.html"
+  ],
+  "YUL": [
+   60,
+   "Air Canada",
+   "https://www.aircanada.com/en/travelinfo/airport/connectiontimes.html"
+  ],
+  "HND": [
+   75,
+   "ANA",
+   "https://www.ana.co.jp/en/jp/guide/prepare/airport-guide/international/hnd-transit/"
+  ],
+  "LHR": [
+   75,
+   "British Airways, via Yahoo News",
+   "https://malaysia.news.yahoo.com/heathrow-slowdown-british-airways-lengthens-190514836.html",
+   "Terminal 5. 90 min between Terminals 3 and 5."
+  ]
+ }
+}

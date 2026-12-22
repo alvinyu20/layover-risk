@@ -1,12 +1,12 @@
-import { nav, icon, getJSON, divColor, pct, num, esc, tip, $, C, CARRIER_NAMES } from "./ui.js";
+import { nav, icon, grade, getJSON, divColor, pct, num, esc, tip, $, C, CARRIER_NAMES } from "./ui.js";
 import { WorldMap, boundsFor } from "./map.js";
 import { delayClock, lineChart, strip, monthBars } from "./charts.js";
 
 nav("airports");
 const code = (new URLSearchParams(location.search).get("code") || "").toUpperCase();
-const [world, S, wx, nas] = await Promise.all([
+const [world, S, wx, nas, GR] = await Promise.all([
   getJSON("data/world.json"), getJSON("data/airport_stats.json"),
-  getJSON("data/live/wx.json").catch(() => null), getJSON("data/live/nas.json").catch(() => null)]);
+  getJSON("data/live/wx.json").catch(() => null), getJSON("data/live/nas.json").catch(() => null), getJSON("data/grades.json").catch(() => null)]);
 const A = S.airports, a = A[code], nat = S.national, root = $("#apt");
 const place = (x) => [x.city, x.sub || (x.country !== "US" ? x.country : "")].filter(Boolean).join(", ");
 
@@ -36,6 +36,7 @@ if (!a) {
     </section>
     <div id="amap" class="amap"></div>
     <div class="amap-key" id="amap-key"></div>
+    ${gradeCards()}
     <section class="tiles" id="tiles"></section>
     <section id="body"></section>`;
 
@@ -130,6 +131,20 @@ if (!a) {
     if (late) monthBars($("#latem"), late, { color: C.miss, fmt: (v) => `${v}% more than 15 min late`, label: (v) => `${v}%` });
   }
   if (live?.metar || live?.taf) body.insertAdjacentHTML("beforeend", `<details class="rawwx"><summary>Raw METAR and TAF</summary><div class="raw">${esc(live.metar || "")}\n\n${esc(live.taf || "")}</div></details>`);
+}
+
+/** Transfer and comfort grades, each with the number or survey behind it. */
+function gradeCards() {
+  const g = GR?.airports?.[code];
+  if (!GR || (!g && !a.curated)) return "";
+  const t = g?.t, link = (u, s) => `<a href="${esc(u)}">${esc(s)}</a>`;
+  const how = !t ? "Not graded yet: no connection time checked for this airport." : t.min
+    ? `<b>${t.min} min</b> is the published minimum for an international connection (${link(t.url, t.by)}). ${esc(t.note || "")}`
+    : `<b>${pct(t.miss, 1)}</b> miss a 1 h domestic connection. Arriving from abroad adds customs and bag re-check.`;
+  const feel = g?.c ? `How passengers rated the experience, facilities and comfort (${link(GR.comfort_src.url, GR.comfort_src.name)}).` : "Not graded: not in the passenger survey.";
+  return `<section class="grades" aria-label="Airport grades">
+    <div class="gcard">${grade(t?.g, "Transfer")}<div><h2>Transfer</h2><p>${how}</p></div></div>
+    <div class="gcard">${grade(g?.c, "Comfort")}<div><h2>Comfort</h2><p>${feel}</p></div></div></section>`;
 }
 
 /** Keep labels apart: drop any within ~2.5 degrees of one already placed (busiest first). */

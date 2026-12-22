@@ -17,6 +17,7 @@ import lightgbm as lgb
 import numpy as np
 import pandas as pd
 
+import grades
 from common import airport_db, prepare_month
 
 MIN_DEP = 3000        # departures in 12 months to get a page (about 8 a day)
@@ -235,6 +236,7 @@ def main():
     json.dump({"period": period, "major_min_dep": MAJOR_DEP, "national": national, "boards": boards,
                "airports": out_airports}, open(os.path.join(a.web, "data", "airport_stats.json"), "w"), separators=(",", ":"))
     print(f"{len(out_airports)} airports ({len(us)} US, {len(major)} major); conn index for {len(conn_idx)} hubs")
+    grades.build(a.web)
     for k, v in boards.items():
         print(k, v[:5])
 

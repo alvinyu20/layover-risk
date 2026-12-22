@@ -250,6 +250,31 @@ out of departures operated.
   such on the site. 125 hubs have hand-written transfer rules; any other airport gets typical
   times and its region's punctuality.
 
+## Airport grades
+
+Two letters per airport, never blended. They don't feed the risk number.
+
+**Transfer.** The two groups are graded on different things, so a US letter and a foreign letter aren't comparable.
+- *US airports (177):* the share of simulated 1 h domestic connections missed, on a curve: best 20% A, next 30% B,
+  next 30% C, next 15% D, last 5% F. It doesn't cover arrivals from abroad, which add customs and bag re-check.
+- *Other hubs (22):* the published minimum time for an international-to-international connection. A up to 45 min,
+  B up to 60, C up to 75, D up to 90, then F. This is the shortest connection an airline will sell, not a comfortable one.
+
+Each time is linked on the airport's page. They come from different kinds of source: mostly the hub airline or Japan
+Airlines, but Keflavik, Dubai, Abu Dhabi, Paris and London rest on press or schedule-data reports. Minimums differ by
+airline, terminal and route. Where sources disagree the page says so: Doha is 60 min (Japan Airlines) or 45 (Skift);
+Singapore is 60 (Japan Airlines), with a 90 min default for airlines that file no figure of their own (schedule data
+quoted by Travelvient). Hubs without a checked figure, such as Tokyo Narita, Istanbul, Zurich and Bangkok, stay ungraded.
+Our own transfer-time model isn't used: it puts 124 of 125 foreign hubs within 51-59 min, too close to rank.
+
+**Comfort.** The average of the Experience and the Facilities & Comfort scores in the
+[AirHelp Score 2026](https://www.airhelp.com/en-int/airhelp-score/) passenger survey, on the same curve over its 279 airports
+(204 are on this site). AirHelp's headline score isn't used because most of it is punctuality. Only our letters are
+published. The survey averages roughly 50 ratings per airport, so neighbouring letters are close: in a simulation with
+that much sampling noise (assuming ratings spread by 1.8 points), 63% of airports kept their letter and 99% stayed within one.
+
+Sources and check dates: `pipeline/airport_grades.json`. The letters are worked out by `pipeline/grades.py`.
+
 ## Looking up a flight number
 
 No free source publishes airlines' future schedules, so the site combines three, best first:

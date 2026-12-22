@@ -476,3 +476,21 @@ a.fact:hover .fact-code { text-decoration: underline; text-decoration-thickness:
 .wxnow > span:last-child:not(:only-of-type) { flex: 0 1 auto; }
 .wxnow { flex-wrap: nowrap; align-items: flex-start; }
 .wxnow > .ic { flex: none; }
+
+/* airport letter grades: blue = better, magenta = worse */
+.grade { display: inline-grid; place-items: center; width: 1.5rem; height: 1.5rem; border-radius: 4px; font-family: var(--cond); font-weight: 700; font-size: 1.15rem; line-height: 1; color: var(--white); flex: none; }
+.g-A { background: #1F5FA8; } .g-B { background: #4A7DB8; } .g-C { background: #5F6B79; } .g-D { background: #C2477F; } .g-F { background: #8F1A54; }
+.g-B, .g-D { color: var(--white); }
+.g-none { background: none; color: var(--mute); border: 2px dashed var(--rule); }
+.grades { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s5); margin: var(--s6) 0 0; }
+.gcard { display: grid; grid-template-columns: auto 1fr; gap: var(--s4); align-items: start; }
+.gcard .grade { width: 4.2rem; height: 4.2rem; font-size: 3.4rem; border-radius: 6px; }
+.gcard h2 { font-size: 1.4rem; margin: 0; line-height: 1.1; }
+.gcard p { margin: var(--s1) 0 0; font-size: 0.92rem; }
+.sign .hubg { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: var(--s2) var(--s4); margin-top: var(--s3); color: var(--ink); text-decoration: none; font-size: 0.95rem; }
+.hubg span:not(.grade) { display: inline-flex; align-items: center; gap: 0.4rem; }
+.hubg:hover { text-decoration: underline; }
+.board li.named { grid-template-columns: 1.4rem 3rem 1fr auto; }
+.board .place { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tip-g { display: inline-flex; align-items: center; gap: 0.3rem; margin-top: 0.2rem; }
+@media (max-width: 700px) { .grades { grid-template-columns: 1fr; gap: var(--s4); } }

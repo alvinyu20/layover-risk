@@ -91,5 +91,9 @@ export async function getJSON(p) {
   return r.json();
 }
 
+/** Letter-grade badge. Blue is better, magenta is worse, like everywhere else on the site. */
+export const grade = (g, label) => g ? `<span class="grade g-${g}" role="img" aria-label="${label} grade ${g}">${g}</span>`
+  : `<span class="grade g-none" role="img" aria-label="${label} not graded">–</span>`;
+
 export const CARRIER_NAMES = { AA: "American", AS: "Alaska", B6: "JetBlue", DL: "Delta", F9: "Frontier", G4: "Allegiant",
   HA: "Hawaiian", NK: "Spirit", UA: "United", WN: "Southwest" };
