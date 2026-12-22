@@ -82,6 +82,44 @@ def fits(page):
 
 print(kind, js("return navigator.userAgent"), js("return [innerWidth, innerHeight, devicePixelRatio]"))
 
+# ---- TEMPORARY: which taps become clicks?
+from selenium.webdriver.common.action_chains import ActionChains
+from selenium.webdriver.common.actions.action_builder import ActionBuilder
+from selenium.webdriver.common.actions.pointer_input import PointerInput
+LOG = """window.__ev = []; if (!window.__l) { window.__l = 1; const t0 = performance.now(); for (const t of ['touchstart', 'touchend', 'touchcancel', 'pointerdown', 'pointerup', 'pointercancel', 'click'])
+    document.addEventListener(t, e => __ev.push(t + '+' + Math.round(performance.now() - t0) + ' ' + (e.target.closest?.('button,a')?.textContent.trim().slice(0, 15) || e.target.nodeName)), true); }"""
+def touch(el, hold):
+    b = ActionBuilder(d, mouse=PointerInput("touch", "finger"))
+    b.pointer_action.move_to(el).pointer_down().pause(hold).pointer_up()
+    b.perform()
+def probe(label, sel, how, pre=""):
+    js(LOG); 
+    if pre: js(pre)
+    el = d.find_element(By.CSS_SELECTOR, sel)
+    js("arguments[0].scrollIntoView({block:'center',inline:'center'})", el); time.sleep(1)
+    js("window.__ev = []")
+    try: how(el)
+    except Exception as e: print("PROBE", label, "error", str(e)[:200])
+    time.sleep(4)
+    try: print("PROBE", label, js("return [location.pathname + location.hash, window.__ev, document.querySelector('.regions [aria-pressed=true]')?.textContent]"), flush=True)
+    except Exception as e: print("PROBE", label, "error", str(e)[:200])
+def go(u, w):
+    d.get(base + u); wait(w, u)
+if kind == "iphone":
+    go("/index.html", "document.querySelector('#example')"); time.sleep(2)
+    probe("index example, click", "#example", lambda e: e.click())
+    probe("index example, touch", "#example", lambda e: touch(e, 0.08))
+    go("/airports.html", "document.querySelector('.board')"); time.sleep(3)
+    probe("show 10, click", ".more-btn", lambda e: e.click())
+    probe("show 10, touch", ".more-btn", lambda e: touch(e, 0.08))
+    probe("region eu, touch", ".regions [data-r=eu]", lambda e: touch(e, 0.08))
+    probe("region as, touch long", ".regions [data-r=as]", lambda e: touch(e, 0.25))
+    probe("zoom, touch", ".zoom button", lambda e: touch(e, 0.08))
+    probe("region la, not sticky", ".regions [data-r=la]", lambda e: touch(e, 0.08), "document.querySelector('.regions').style.position='static'")
+    probe("region oc, wrapped", ".regions [data-r=oc]", lambda e: touch(e, 0.08), "const s=document.querySelector('.regions').style; s.overflow='visible'; s.flexWrap='wrap'")
+    probe("search box, touch", "#q", lambda e: touch(e, 0.08))
+    d.quit(); sys.exit(0)
+
 # ---- airports page: a region filters the map, tiles, lists and charts
 d.get(base + "/airports.html")
 wait("document.querySelector('.board')", "airports: lists drawn")
