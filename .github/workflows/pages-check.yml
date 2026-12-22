@@ -21,7 +21,7 @@ jobs:
       fail-fast: false
       matrix:
         browser: [chrome, iphone]
-    runs-on: macos-15
+    runs-on: ${{ matrix.browser == 'iphone' && 'macos-15' || 'ubuntu-latest' }}   # only the iPhone needs a Mac, and those can be scarce
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
