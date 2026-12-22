@@ -40,7 +40,7 @@ Pipeline (Python 3.13, `pipeline/requirements.txt` pins versions), in run order:
    Also merges `pipeline/intl_measured.json` into `web/data/intl.json` (key `measured`) and adds
    ~2,900 world airports (metadata + `region`) so any route from `callsigns/` can be scored.
    Run `export_callsign_routes.py` first (it reads `web/data/callsigns/`).
-6. `airport_stats.py`: `web/data/airport_stats.json` (379 airports, 12 boards; Europe boards rank
+6. `airport_stats.py`: `web/data/airport_stats.json` (417 airports, 12 boards; Europe boards rank
    measured figures only).
 7. Checks: `test_parity.py` (writes cases, runs `test_parity.mjs` against `web/js/gbm.js`; fails if
    any |JS - Python| > 1e-6), `test_scenarios.mjs` (behaviour checks via `web/js/engine.js`),
@@ -120,7 +120,7 @@ BTS refuses connections from cloud servers, so downloads run on Alvin's computer
   Year-ahead backtest, realistic slice: log loss 0.359, Brier 0.1108, AUC 0.872 vs slack-only
   0.386/0.1189/0.860.
 - Flight form fills in route and both times from flights tracked last week, worldwide. Checked against real
-  schedules a week ahead: departure within 15 min 78-80%, arrival 66-69%. Falls with lead time (METHODOLOGY).
+  schedules a week ahead: departure within 15 min 79-80%, arrival 66-70%. Falls with lead time (METHODOLOGY).
   Always marked "check your booking" until confirmed.
 - Brazil: 42 airports measured from ANAC. Model B tested on 454k real Brazilian connections: log loss 0.305
   vs 0.316 for a Brazil-fitted slack rule; overstates low risks (7.2% predicted, 4.2% actual), understates
