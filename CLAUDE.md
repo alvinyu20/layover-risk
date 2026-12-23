@@ -35,7 +35,9 @@ rules. Personal project by Alvin.
 - **Publishing without Actions** (agreed with Alvin, 2026-12-23, while his Actions is off): `scripts/publish_branch.sh [commit]` puts the committed `web/` at the top of
   the `gh-pages` branch with an empty `.nojekyll`. That file is there because Pages otherwise runs a Jekyll build, which needs Actions; the site is finished
   HTML/CSS/JS, so it needs no build. Pages must be set to "Deploy from a branch", `gh-pages`, `/ (root)`. Never point Pages at `main`: the site is in `web/`, so the
-  home page would be a 404. No live weather or FAA alerts this way. When Actions is back: merge the waiting branch into `main` first, or the next deploy puts the old
+  home page would be a 404. No live weather or FAA alerts this way.
+  Switched on by Alvin and confirmed live 2026-12-23. Two publishes close together can finish in the wrong order and leave the older one live: publish once, wait for
+  its deployment to succeed (`gh api repos/alvinyu20/layover-risk/deployments`), and if an older one finished later, run the script again. When Actions is back: merge the waiting branch into `main` first, or the next deploy puts the old
   site back; then set Pages' source to "GitHub Actions".
 
 ## Architecture / key files
