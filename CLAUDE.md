@@ -151,9 +151,11 @@ BTS refuses connections from cloud servers, so downloads run on Alvin's computer
   EUROCONTROL seasonality, 56 more European airports estimated from EUROCONTROL.
 - Airport grades (2026-12-21): 199 transfer (177 US, 22 foreign hubs), 204 comfort. AirHelp's terms neither allow nor forbid
   reuse; Alvin chose to go ahead with letters only, credited (from chats).
-- First visit (2026-12-22, Alvin chose this over a popup): `welcome()` in `app.js` shows "New here? See a real trip" above the form for the first hour
-  after a browser's first visit, until used, closed or a trip is checked (localStorage `layover-risk-welcome`). It runs the example with three
-  labels (`addTips()`, class `.guide`; `.tip` is the map tooltip) and ends on "Now try yours".
+- First screen (2026-12-23, approved by Alvin; replaced the "New here?" line of 2026-12-22): headline, one line on who it's for and what you get, then for new
+  visitors only (`welcome()` in `app.js`, `body.first`: the first hour, until the example is used or a trip is checked; localStorage `layover-risk-welcome`)
+  "Check my layover" (goes to the form), "See an example", and the example's own odds pinned to the map (`exampleOdds()`, `placeOdds()`). The example has three
+  labels (`addTips()`, class `.guide`; `.tip` is the map tooltip) and ends on "Now try yours". On phones the Check button is only pinned once the form has something in it
+  or the visitor isn't new.
 - Easier navigation (2026-12-23, ideas picked by Alvin): `js/trips.js` turns a trip into short text, used for the form kept in the tab (sessionStorage
   `layover-risk-draft`, so Back and reload keep the trip and its result), three recent trips (localStorage `layover-risk-trips`, dropped the day after they
   end, never the example) and links (`#trip=…`, after the # so it isn't sent to the server; never includes the "You" choices). `engine.laterOnDay()` finds

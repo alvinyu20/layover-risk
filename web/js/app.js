@@ -407,8 +407,8 @@ function clearOf() {
   const H = $("#hero-map").getBoundingClientRect();
   if (!H.width || !H.height) return {};
   if (document.body.dataset.view === "result") return { l: 0.1, r: 0.1, t: ($(".nav").offsetHeight + 14) / H.height, b: 0.24 };
-  if (innerWidth <= 860) return { l: 0.1, r: 0.1, t: Math.min(0.7, ($(".hero .lede").getBoundingClientRect().bottom - H.top + 14) / H.height), b: 0.26 };
-  return { l: Math.min(0.7, ($(".itinerary").getBoundingClientRect().right - H.left) / H.width + 0.04), r: 0.06, t: 0.18, b: 0.24 };
+  if (innerWidth <= 860) return { l: 0.1, r: 0.1, t: Math.min(0.7, ($(".hero .lede").getBoundingClientRect().bottom - H.top + (document.body.classList.contains("first") ? 96 : 14)) / H.height), b: document.body.classList.contains("first") ? 0.16 : 0.26 };
+  return { l: Math.min(0.7, ($(".itinerary").getBoundingClientRect().right - H.left) / H.width + 0.04), r: 0.06, t: 0.18, b: document.body.classList.contains("first") ? 0.42 : 0.24 };
 }
 
 /** draw: milliseconds for the route to draw itself, 0 to just show it. */
@@ -431,6 +431,7 @@ function drawHero(draw = 0) {
   heroMap.setDots(all.map((c, i) => ({ code: c, lon: g(c)[0], lat: g(c)[1], r: ends(i) ? 5 : 7, fill: ends(i) ? C.ink : C.sign, cls: ends(i) ? "" : "here" })));
   heroMap.placeLabels(all.map((c) => ({ at: g(c), text: c, size: 16, gap: 12, to: P.flatMap(([o, d]) => (o === c ? [g(d)] : d === c ? [g(o)] : [])) })));
   heroMap.setArcs(P.map(([o, d]) => ({ from: g(o), to: g(d), color: sample ? "#9AA3AD" : C.ink, width: 2.5, opacity: 1 })), draw || (newRoute && !sample ? 700 : 0));
+  placeOdds();
 }
 drawHero.first = true;
 
@@ -553,18 +554,23 @@ async function run(e, { tour = false, still = false } = {}) {
 }
 
 // ------------------------------------------------------------------ first visit
-// One line above the form offers a labelled example. It shows for the first hour after the first visit, until it's used,
-// closed or a trip is checked. Browsers that block storage show it each time, which does no harm.
+// The top of the page says what to do next: go to the form, or see a labelled example whose odds are pinned to the map.
+// It shows for the first hour after the first visit, until the example is used or a trip is checked. Browsers that block storage show it each time, which does no harm.
 const WELCOME = "layover-risk-welcome";
 function welcome() {
   let v = null;
   try { v = localStorage.getItem(WELCOME); if (!v) localStorage.setItem(WELCOME, Date.now()); } catch { /* storage blocked */ }
   if (v && !(Date.now() - v < 36e5)) return;
-  $("#tour").innerHTML = `See a real trip ${icon("arrow")}`;
-  $("#tour-no").innerHTML = icon("close");
+  $("#tour").innerHTML = `See an example ${icon("arrow")}`;
   $("#new-here").hidden = false;
-  $("#tour-no").addEventListener("click", welcomeDone);
-  $("#trip").addEventListener("input", () => $("#new-here").classList.add("spent"), { once: true });      // the example would wipe what they've typed
+  document.body.classList.add("first");
+  $("#start-here").addEventListener("click", () => {
+    const start = $("[name=start]");
+    start.focus({ preventScroll: true });
+    scrollTo({ top: scrollY + $("#it-h").getBoundingClientRect().top - 16, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
+  });
+  $("#trip").addEventListener("input", () => $("#tour").classList.add("spent"), { once: true });      // the example would wipe what they've typed
+  exampleOdds();
   $("#tour").addEventListener("click", async (e) => {
     const b = e.currentTarget;
     b.disabled = true;
@@ -572,8 +578,30 @@ function welcome() {
     b.disabled = false;
   });
 }
+/** The example's real odds, pinned to its connection on the map: what you get, before you type anything. */
+async function exampleOdds() {
+  await ready;
+  const legs = engine.meta.example, d = new Date(Date.now() + 10 * 864e5).toISOString().slice(0, 10), at = (c) => engine.apt(c).tz;
+  const [i, o] = legs, arrUTC = localToUTC(d, i.arr, at(i.dest)), depUTC = localToUTC(d, o.dep, at(o.origin));
+  const r = await engine.score({
+    inbound: { ...i, depUTC: localToUTC(d, i.dep, at(i.origin)), arrUTC }, outbound: { ...o, depUTC, block: (localToUTC(d, o.arr, at(o.dest)) - depUTC) / 60000 },
+    transfer: { seat: "", gates: "unknown", bags: "none", tickets: "one" },
+  }, { quick: true });
+  $("#hero-odds").innerHTML = `<small>Example: ${fmtDur(r.L)} layover</small><b>${pct(r.pMiss)}%</b><small>chance of missing the flight</small>`;
+  $("#hero-odds").dataset.ready = "1";
+  placeOdds();
+}
+function placeOdds() {
+  const el = $("#hero-odds"), dot = $("#hero-map .dots .here");
+  el.hidden = !(el.dataset.ready && dot && document.body.classList.contains("first") && document.body.dataset.view !== "result" && drawHero.route === "SEA,ORD,ORD,BOS");
+  if (el.hidden) return;
+  const d = dot.getBoundingClientRect(), m = $(".home").getBoundingClientRect();
+  el.style.left = `${d.left + d.width / 2 - m.left}px`; el.style.top = `${d.top - m.top - 14}px`;
+}
 function welcomeDone() {
   $("#new-here").hidden = true;
+  document.body.classList.remove("first");
+  placeOdds();
   try { localStorage.setItem(WELCOME, "done"); } catch { /* storage blocked */ }
 }
 
@@ -911,6 +939,7 @@ let restored = false, isExample = false;      // the example isn't one of the tr
 function keep() {
   const blank = isBlank(formTrip());
   $("#clear").hidden = blank; $("#example").hidden = !blank;
+  document.body.classList.toggle("blank", blank);
   if (restored) saveDraft(formTrip(), whoOn(), document.body.dataset.view === "result", scrollY, isExample);
 }
 addEventListener("pagehide", keep);

@@ -612,10 +612,23 @@ a.fact:hover .fact-code { text-decoration: underline; text-decoration-thickness:
 @media (max-width: 620px) { .rec-top { grid-template-columns: 1fr 1fr; padding: var(--s4); gap: var(--s4); } .rec-top p { grid-column: 1 / -1; } .rec-rows li { grid-template-columns: 4.2rem 1fr 5.6rem; gap: var(--s3); } }
 
 /* first visit: one line above the form, then three labels on the example's result */
-.new-here { display: flex; align-items: center; gap: var(--s2); margin-bottom: var(--s5); padding: var(--s1) var(--s1) var(--s1) var(--s4); background: var(--white); border-radius: 10px; }
-.new-here[hidden] { display: none; } .new-here.spent { visibility: hidden; }
-.new-here #tour { display: inline-flex; align-items: center; gap: 0.3rem; min-height: 2.75rem; font-size: 1rem; } .new-here #tour .ic { width: 1rem; height: 1rem; }
-.new-here .icon-btn { margin-left: auto; }
+.hero-go { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3) var(--s5); margin-top: var(--s5); }
+.hero-go[hidden], .hero-odds[hidden] { display: none; }
+.hero-go .primary { margin: 0; min-height: 3.4rem; padding: 0 2rem; font-size: 1.15rem; }
+.hero-go .quiet { display: inline-flex; align-items: center; gap: 0.35rem; min-height: 2.75rem; font-size: 1.05rem; } .hero-go .quiet .ic { width: 1rem; height: 1rem; } .hero-go .spent { visibility: hidden; }
+.hero-go p { flex-basis: 100%; margin: 0; color: var(--mute); font-size: 0.95rem; }
+.first .hero .lede { font-size: 1.25rem; line-height: 1.4; max-width: 24rem; }
+.hero-odds { position: absolute; z-index: 2; transform: translate(-50%, -100%); margin: 0; padding: 0.55rem 0.95rem 0.65rem; background: var(--sign); color: var(--ink); border-radius: 8px; text-align: center; white-space: nowrap; line-height: 1.1; pointer-events: none; }
+.hero-odds::after { content: ""; position: absolute; left: calc(50% - 0.45rem); bottom: -0.4rem; width: 0.9rem; height: 0.9rem; background: inherit; transform: rotate(45deg); border-radius: 2px; }
+.hero-odds b { display: block; font-family: var(--cond); font-weight: 700; font-size: 3rem; line-height: 0.95; margin: 0.1rem 0; } .hero-odds small { position: relative; z-index: 1; display: block; font-size: 0.9rem; }
+@media (max-width: 860px) {
+  .first .hero { display: flex; flex-direction: column; padding-bottom: var(--s6); }
+  .first .hero .lede { font-size: 1.1rem; margin-top: var(--s2); }
+  .first .hero-go { margin-top: 13.2rem; justify-content: center; gap: var(--s1) var(--s4); text-align: center; } .first .hero-go .primary { width: 100%; }
+  .first .hero-map { height: 29rem; }
+  .hero-odds b { font-size: 2.2rem; } .hero-odds small { font-size: 0.82rem; } .hero-odds { padding: 0.4rem 0.75rem 0.5rem; }
+  .first.blank .go-bar { position: static; }
+}
 .guide { position: relative; width: fit-content; max-width: 19rem; margin: 0 0 var(--s4); padding: 0.45rem 0.8rem; background: var(--ink); color: var(--white); border-radius: 8px; font-size: 0.95rem; line-height: 1.35; }
 .guide::after { content: ""; position: absolute; left: 1.2rem; bottom: -0.35rem; width: 0.8rem; height: 0.8rem; background: inherit; transform: rotate(45deg); border-radius: 2px; }
 #try-yours { margin-top: var(--s6); }

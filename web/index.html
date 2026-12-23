@@ -22,15 +22,20 @@
     <a href="record.html"><svg class="ic " viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8M15 7h6v6"/></svg><span>Track record</span></a></nav></header>
   <main class="home">
   <div id="hero-map" class="hero-map" aria-hidden="true"></div>
+  <p class="hero-odds" id="hero-odds" hidden></p>
   <section class="hero">
-    <h1>Will you make your connection?</h1>
-    <p class="lede">Your flights in, odds out. <span class="wide">Built from 25 million real flights, live airport weather and how long you take to change planes.</span></p>
+    <h1>Is your layover long enough?</h1>
+    <p class="lede">Changing planes? Enter your flights and see your chance of missing the next one.</p>
+    <div class="hero-go" id="new-here" hidden>
+      <button type="button" id="start-here" class="primary">Check my layover</button>
+      <button type="button" id="tour" class="quiet"></button>
+      <p>Free, no sign-up. US and international flights.</p>
+    </div>
   </section>
 
   <div class="layout">
     <div class="tripbar" id="tripbar" hidden></div>
     <section class="itinerary" aria-labelledby="it-h">
-      <div class="new-here" id="new-here" hidden><b>New here?</b><button type="button" id="tour" class="quiet"></button><button type="button" id="tour-no" class="icon-btn" aria-label="Hide this"></button></div>
       <div class="recent" id="recent" hidden></div>
       <h2 id="it-h">Your flights</h2>
       <form id="trip" novalidate>
