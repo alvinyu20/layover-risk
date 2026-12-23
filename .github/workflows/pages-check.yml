@@ -1,10 +1,11 @@
 name: Pages check
 
 # Opens every page in desktop Chrome and in Safari on Apple's iPhone simulator, and keeps the screenshots.
-# Runs on each push that touches the pages; the site deploys separately.
+# Runs on each branch push that touches the pages. Not on main: what lands there has already been checked on a branch.
 
 on:
   push:
+    branches-ignore: [main]
     paths: ["web/*.html", "web/style.css", "web/js/**", "pipeline/test_pages.py", ".github/workflows/pages-check.yml"]
   workflow_dispatch:
 

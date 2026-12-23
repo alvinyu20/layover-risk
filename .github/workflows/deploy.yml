@@ -1,14 +1,15 @@
 name: Deploy site
 
-# Publishes web/ to GitHub Pages. Runs on every push to main, hourly (so the live airport weather
-# and FAA status bundled with the site stay fresh), and after each model update. Deploying through a
-# Pages artifact keeps the hourly refresh out of the git history.
+# Publishes web/ to GitHub Pages. Runs when the site changes on main, four times a day (just after each round of
+# airport forecasts comes out, so the live weather and FAA status stay fresh), and after each model update.
+# Deploying through a Pages artifact keeps the refresh out of the git history.
 
 on:
   push:
     branches: [main]
+    paths: ["web/**", "pipeline/fetch_live.py", "pipeline/export_callsign_routes.py", ".github/workflows/deploy.yml"]
   schedule:
-    - cron: "17 * * * *"
+    - cron: "47 5,11,17,23 * * *"
   workflow_dispatch:
   workflow_call:
     inputs:

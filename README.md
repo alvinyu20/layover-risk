@@ -51,7 +51,7 @@ commands, current status, next steps).
 | `pipeline/track_record.py` | Grades past odds against what the flights did (`record.html`) |
 | `pipeline/health.py` | Daily check that nothing has quietly stopped updating |
 | `pipeline/grades.py` | Letter grades for airports (transfer and comfort), from `airport_grades.json` |
-| `pipeline/fetch_live.py` | Hourly METAR/TAF + FAA airport status for the site |
+| `pipeline/fetch_live.py` | Live METAR/TAF + FAA airport status for the site |
 | `pipeline/intl_data.json` | Curated international punctuality and transfer-procedure data (125 hubs) |
 | `pipeline/fetch_intl.py` | UK CAA, EUROCONTROL and ANAC (Brazil) punctuality -> `pipeline/intl_measured.json` |
 | `pipeline/export_callsign_routes.py` | Worldwide flight-number routes (Virtual Radar Server data) -> `web/data/callsigns/` |
@@ -63,7 +63,7 @@ commands, current status, next steps).
 | `scripts/download_bts.sh` / `.ps1` | Run locally: download BTS months, upload them, start the update |
 | `scripts/install_monthly_*` | Schedule that download monthly (macOS launchd / Windows Task Scheduler) |
 | `.github/workflows/update-model.yml` | Convert, add weather, train, backtest, gate, export, deploy |
-| `.github/workflows/deploy.yml` | Deploys the site on push and refreshes weather (scheduled hourly, runs every 3–10 h) |
+| `.github/workflows/deploy.yml` | Deploys the site on push and refreshes weather (four times a day) |
 | `.github/workflows/flight-times.yml` | Weekly: refreshes the usual flight times |
 
 ## Getting the training data

@@ -17,7 +17,7 @@ rules. Personal project by Alvin.
 ## Hosting and deploy
 - Live: https://alvinyu20.github.io/layover-risk/ (GitHub Pages from a Pages artifact of `web/`;
   no build step). Repo: github.com/alvinyu20/layover-risk (public).
-- `.github/workflows/deploy.yml` ("Deploy site"): on push to main, on schedule (cron `17 * * * *`, but GitHub really runs it every 3-10 h),
+- `.github/workflows/deploy.yml` ("Deploy site"): on pushes to main that touch the site, four times a day (just after each round of TAFs; GitHub may start it hours late),
   manual, and when called by Update model. Runs `pipeline/fetch_live.py web` (METAR/TAF +
   FAA status into `web/data/live/`, not committed) and refreshes `web/data/callsigns/` from a
   shallow clone of vradarserver/standing-data, then publishes `web/`. Skips if
@@ -95,8 +95,10 @@ python test_parity.py ../models ../out ../web
 python gate.py ../models/report.json <previous web/data/meta.json>
 ```
 Which checks to run: any page change -> look at it on desktop AND on an iPhone, always both (Alvin asked for this).
-`.github/workflows/pages-check.yml` ("Pages check") does it on every push that touches the pages, on any branch: it runs
-`test_pages.py` in desktop Chrome and in Safari on Apple's iPhone simulator (free, public repo). Push to a branch first, then main.
+`.github/workflows/pages-check.yml` ("Pages check") does it on every branch push that touches the pages, but not on main: it runs
+`test_pages.py` in desktop Chrome and in Safari on Apple's iPhone simulator (free, public repo). Always push to a branch first, then main.
+**Go easy on Actions** (Alvin, 2026-12-22): GitHub turned Actions off for his account that day, reason unknown, after 27 runs in two days. Run `test_pages.py chrome`
+locally until it passes, then push the branch once so the iPhone check runs once per change, not per attempt.
 Its screenshots are attached to the run; a cloud session may not be able to download them, so read the log. Real finger taps
 aren't covered: the simulator stalls touches there, so buttons are pressed from inside the page. Change to `findFlight` -> `test_lookup.mjs`. Change to `engine.js`, `transfer.js` or `gbm.js` -> run
 `test_scenarios.mjs` (needs only the committed `web/`); `gbm.js` also `test_parity.py` (needs
@@ -117,7 +119,7 @@ BTS refuses connections from cloud servers, so downloads run on Alvin's computer
    `meta.json`; commit `web/model`, `web/data/*.json`, `web/data/flights`, `web/data/callsigns`,
    `pipeline/intl_measured.json`, `docs/backtest_report.json` as "layover-risk bot"; call Deploy site.
 4. GitHub pauses scheduled workflows after 60 days without commits; monthly bot commits keep the
-   hourly weather refresh alive. If it stops, run Deploy site manually.
+   scheduled weather refresh alive. If it stops, run Deploy site manually.
 
 ## Conventions
 - Python features (`build_dataset.py`) and JS features (`engine.js`) must stay identical. Any feature
@@ -158,6 +160,8 @@ BTS refuses connections from cloud servers, so downloads run on Alvin's computer
   home-screen icon. Not picked: dark mode, touchable charts.
 
 ## Known issues / gotchas
+- 2026-12-22: "Actions has been disabled for this user" (HTTP 422). Only GitHub Support can lift it. Until then nothing deploys or refreshes,
+  and the health check can't warn anyone, because it runs on Actions too.
 - Cloud sessions can't load Google Fonts, so text looks wider in local screenshots; install `@fontsource/barlow-condensed` and
   `@fontsource/atkinson-hyperlegible` from npm as system fonts first.
 - Flight times come from volunteer receivers: mainland China is missing (that end stays blank), South America

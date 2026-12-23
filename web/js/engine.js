@@ -217,6 +217,12 @@ export class Engine {
     return { a15: i.a15, d15: i.a15 * 1.1, cx: null, src: i.src, name: i.name };
   }
 
+  /** FAA alerts now in force, for a landing in the next few hours. They end within the day, so never from an old snapshot. */
+  alertsAt(code, when) {
+    const H = 3600e3, age = Date.now() - Date.parse(this.wx?.generated), ahead = when - Date.now();
+    return age < 12 * H && ahead > -2 * H && ahead < 12 * H ? this.nas?.airports?.[code] || null : null;
+  }
+
   /** hourly weather features [cat,ts,snow,fz,gust] at airport for a UTC Date, with TEMPO/PROB overlay */
   weatherAt(code, when) {
     const w = this.wx?.stations?.[code];
@@ -351,7 +357,7 @@ export class Engine {
     return {
       pMiss, pFloor, pNoWx, pCx, L, Tq, transferSteps: tt.steps, tMedian: tt.samples[Math.floor(tt.samples.length / 2)],
       needCurve, layoverCurve, factors, next, weather: { hub: wh, origin: wo, raw: this.wx?.stations?.[hub] },
-      nas: this.nas?.airports?.[hub] || null, model: useA ? "A" : "B", confidence, notes, features: f,
+      nas: this.alertsAt(hub, I.arrUTC), model: useA ? "A" : "B", confidence, notes, features: f,
     };
   }
 

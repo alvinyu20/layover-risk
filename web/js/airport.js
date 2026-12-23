@@ -20,13 +20,14 @@ if (!a) {
 
   // live conditions from the hourly TAF/METAR snapshot
   const live = wx?.stations?.[code];
+  const cond = live?.base?.[Math.floor((Date.now() - Date.parse(`${wx.start}:00:00Z`)) / 3600e3)];      // this hour, not the snapshot's
   let now = "";
-  if (live?.base?.[0]) {
-    const [cat, ts, snow, fz, gust] = live.base[0];
+  if (cond) {
+    const [cat, ts, snow, fz, gust] = cond;
     const [ic, word] = ts ? ["storm", "Thunderstorms"] : snow ? ["snow", "Snow"] : fz ? ["snow", "Freezing"] : cat >= 2 ? ["fog", "Low cloud or fog"] : cat === 1 ? ["cloud", "Cloudy"] : ["clear", "Clear"];
     now = `<span class="now">${icon(ic)}${word}${gust >= 25 ? `, gusts ${gust} kt` : ""}<small>now</small></span>`;
   }
-  const alerts = nas?.airports?.[code] || [];
+  const alerts = Date.now() - Date.parse(wx?.generated) < 12 * 3600e3 ? nas?.airports?.[code] || [] : [];      // alerts end within the day
 
   root.innerHTML = `
     <section class="apt-stage">

@@ -1,5 +1,5 @@
 """Fetch current METARs/TAFs (aviationweather.gov) and FAA airport status, and write compact
-JSON for the site. Runs hourly in the deploy workflow.
+JSON for the site. Runs in the deploy workflow, four times a day.
 
 Output web/data/live/wx.json:
   {"generated": iso, "start": "YYYY-MM-DDTHH" (UTC), "stations": {IATA: {

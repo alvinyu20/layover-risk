@@ -2,7 +2,7 @@ name: Flight times
 
 # Refreshes the usual departure and arrival times the flight form fills in, from the last 7 days of
 # open flight tracking (adsb.lol). No keys. Downloads about 25 GB, one day at a time.
-# The hourly Deploy site run publishes the result.
+# The next scheduled Deploy site run publishes the result.
 
 on:
   schedule:
