@@ -27,14 +27,15 @@ export function boundsFor(world, lonlats, pad = 0.12, routes = []) {
 
 export class WorldMap {
   /** fill: take the host's own height (set in CSS) instead of the world's proportions. */
-  constructor(host, world, { onHover, onClick, interactive = true, fill = false } = {}) {
+  constructor(host, world, { onHover, onClick, interactive = true, fill = false, label = "Map" } = {}) {
     this.world = world; this.host = host; this.fill = fill;
     this.onHover = onHover; this.onClick = onClick;
     host.classList.add("map"); host.classList.toggle("fill", fill);
-    host.innerHTML = `<svg viewBox="0 0 ${world.w} ${world.h}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="World map of airports">
+    host.innerHTML = `<svg viewBox="0 0 ${world.w} ${world.h}" preserveAspectRatio="xMidYMid meet" role="img">
       <path class="land" d="${world.land}"/><path class="borders" d="${world.borders}"/>
       <g class="arcs"></g><g class="dots"></g><g class="labels"></g></svg>`;
     this.svg = host.querySelector("svg");
+    this.describe(label);
     this.vb = [0, 0, world.w, world.h];
     this.dots = [];
     if (interactive) this.enablePan();
@@ -44,25 +45,25 @@ export class WorldMap {
     }).observe(this.svg);
   }
 
+  /** What the map shows, in words. To assistive technology it's one picture: every airport on it must also be reachable outside it. */
+  describe(text) { this.svg.setAttribute("aria-label", text); }
+
   setDots(items) {
     // items: [{code, lon, lat, r, fill, ring?, label?}]
     this.dots = items.map((d) => ({ ...d, xy: project(this.world, d.lon, d.lat) }));
     const g = this.svg.querySelector(".dots");
     g.innerHTML = this.dots.map((d, i) =>
-      `<circle data-i="${i}" cx="${d.xy[0].toFixed(2)}" cy="${d.xy[1].toFixed(2)}" r="${d.r}" fill="${d.ring ? "none" : d.fill}" stroke="${d.ring ? d.fill : "#EEF1F3"}" class="${d.cls || ""}" tabindex="${this.onClick ? 0 : -1}"><title>${d.title || d.code}</title></circle>`).join("");
+      `<circle data-i="${i}" cx="${d.xy[0].toFixed(2)}" cy="${d.xy[1].toFixed(2)}" r="${d.r}" fill="${d.ring ? "none" : d.fill}" stroke="${d.ring ? d.fill : "#EEF1F3"}" class="${d.cls || ""}"><title>${d.title || d.code}</title></circle>`).join("");
     for (const c of g.querySelectorAll("circle")) {
       const d = this.dots[+c.dataset.i];
       if (this.onHover) {
         c.addEventListener("pointerenter", (e) => this.onHover(d, e));
         c.addEventListener("pointermove", (e) => this.onHover(d, e));
         c.addEventListener("pointerleave", () => this.onHover(null));
-        c.addEventListener("focus", () => { const r = c.getBoundingClientRect(); this.onHover(d, { clientX: r.right, clientY: r.bottom }); });
-        c.addEventListener("blur", () => this.onHover(null));
       }
       if (this.onClick) {
         const open = () => { const r = c.getBoundingClientRect(); this.onClick(d, r.x + r.width / 2, r.y + r.height / 2); };
         c.addEventListener("click", () => { if (!this.dragged) open(); });
-        c.addEventListener("keydown", (e) => { if (e.key === "Enter") open(); });
       }
     }
     this.rescale();
@@ -72,7 +73,7 @@ export class WorldMap {
   filter(keep) {
     for (const c of this.svg.querySelectorAll(".dots circle")) {
       const on = keep(this.dots[+c.dataset.i].code);
-      c.classList.toggle("off", !on); c.setAttribute("tabindex", on && this.onClick ? 0 : -1);
+      c.classList.toggle("off", !on);
     }
   }
 

@@ -20,7 +20,7 @@ const map = new WorldMap($("#map"), world, {
       (G(d.code).t || G(d.code).c ? `<br><span class="tip-g">${G(d.code).t ? `${grade(G(d.code).t.g, "Transfer")} transfer ` : ""}${G(d.code).c ? `${grade(G(d.code).c, "Comfort")} comfort` : ""}</span>` : ""), e.clientX, e.clientY);
   },
   onClick: (d, x, y) => openAirport(d.code, x, y),
-  fill: true,
+  fill: true, label: "Map of airports, colored by how often flights arrive on time. The search box above opens any of them.",
 });
 const usAvg = nat.arr_ot;
 const intlAvg = 1 - 0.24;
@@ -160,7 +160,7 @@ function show(r, animate = true) {
       ? `<span class="codes">${l.map((c) => `<a href="${href(c)}" title="${esc(place(A[c]))}">${c}</a>`).join("") || "–"}</span>`
       : `<span class="bar"><i style="width:${((l.length / gMax) * 100).toFixed(0)}%;background:${C.ink}"></i></span><span class="v">${l.length}</span>`}</li>`).join("")}</ol></div>` : "");
   if (us) { delayClock($("#nat-clock"), nat.hour, { size: 280 }); drawAirlines($("#airlines")); }
-  if (months) monthBars($("#nat-months"), months.v, { markLow: true, fmt: (v) => `${pct(v)} more than 15 min late`, label: (v) => pct(v) });
+  if (months) monthBars($("#nat-months"), months.v, { name: "Late arrivals by month", markLow: true, fmt: (v) => `${pct(v)} more than 15 min late`, label: (v) => pct(v) });
 
   $("#period").textContent = [
     GR && pleasant.length ? `Comfort: ${GR.comfort_src.name} passenger survey.` : "",

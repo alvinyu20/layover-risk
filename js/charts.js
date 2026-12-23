@@ -21,7 +21,7 @@ export function delayClock(host, values, { size = 300, label = "late departures"
     return `<text x="${cx + r * Math.cos(a)}" y="${cy + r * Math.sin(a) + 4}" text-anchor="middle" class="axislbl">${["midnight", "6am", "noon", "6pm"][h / 6]}</text>`;
   }).join("");
   const hh = (h) => (h % 12 === 0 ? 12 : h % 12) + (h < 12 ? "am" : "pm");
-  host.innerHTML = `<svg viewBox="-30 -8 ${s + 60} ${s + 16}" class="clock" role="img" aria-label="Late departures by hour">
+  host.innerHTML = `<svg viewBox="-30 -8 ${s + 60} ${s + 16}" class="clock" role="img" aria-label="Late departures by hour. ${worst != null ? `Worst at ${hh(worst)}, ${pct(values[worst])}. ` : ""}${values.map((v, h) => (v == null ? "" : `${hh(h)} ${pct(v)}`)).filter(Boolean).join(", ")}.">
     <circle cx="${cx}" cy="${cy}" r="${r1}" fill="none" stroke="${C.rule}" stroke-dasharray="2 4"/>
     ${wedges}${ticks}
     <text x="${cx}" y="${cy - 4}" text-anchor="middle" class="clock-big">${worst != null ? hh(worst) : ""}</text>
@@ -34,7 +34,12 @@ export function delayClock(host, values, { size = 300, label = "late departures"
 }
 
 /** Line chart; series: [{name, values, color, dash}], labels: x labels. Direct labels at line ends. */
-export function lineChart(host, series, labels, { height = 180, fmt = (v) => pct(v), yMin = null, yMax = null } = {}) {
+export function lineChart(host, series, labels, { height = 180, fmt = (v) => pct(v), yMin = null, yMax = null, name = "" } = {}) {
+  const mon = (i) => new Date(labels[i] + "-01T00:00:00Z").toLocaleString("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
+  const words = series.map((s) => {
+    const V = s.values.map((v, i) => [v, i]).filter(([v]) => v != null), low = V.reduce((a, b) => (b[0] < a[0] ? b : a)), high = V.reduce((a, b) => (b[0] > a[0] ? b : a)), end = V.at(-1);
+    return `${s.name}: ${fmt(end[0])} in ${mon(end[1])}, lowest ${fmt(low[0])} in ${mon(low[1])}, highest ${fmt(high[0])} in ${mon(high[1])}`;
+  }).join(". ");
   const w = W(host), h = height, m = { l: 38, r: 64, t: 10, b: 22 };
   const all = series.flatMap((s) => s.values.filter((v) => v != null));
   let lo = yMin ?? Math.min(...all), hi = yMax ?? Math.max(...all);
@@ -50,7 +55,7 @@ export function lineChart(host, series, labels, { height = 180, fmt = (v) => pct
     return `<path d="${d}" fill="none" stroke="${s.color}" stroke-width="2" ${s.dash ? 'stroke-dasharray="4 4"' : ""} stroke-linejoin="round"/>
       <text x="${x(li) + 6}" y="${y(s.values[li]) + 4}" class="axislbl strong">${esc(s.name)}</text>`;
   }).join("");
-  host.innerHTML = `<svg viewBox="0 0 ${w} ${h}" class="line" role="img">${ticks}${xt}${paths}
+  host.innerHTML = `<svg viewBox="0 0 ${w} ${h}" class="line" role="img" aria-label="${esc(`${name}. ${words}.`)}">${ticks}${xt}${paths}
     <line class="xhair" y1="${m.t}" y2="${h - m.b}" x1="-10" x2="-10"/><rect class="hit" x="${m.l}" y="0" width="${w - m.l - m.r}" height="${h}" fill="transparent"/></svg>`;
   const svg = host.querySelector("svg"), xh = svg.querySelector(".xhair");
   svg.querySelector(".hit").addEventListener("pointermove", (e) => {
@@ -64,22 +69,22 @@ export function lineChart(host, series, labels, { height = 180, fmt = (v) => pct
 }
 
 /** Strip plot: every major airport as a dot on one axis, this one highlighted. lowerIsBetter flips the reading. */
-export function strip(host, values, highlight, { fmt = (v) => pct(v), lowerIsBetter = false, better = "better", worse = "worse" } = {}) {
+export function strip(host, values, highlight, { fmt = (v) => pct(v), lowerIsBetter = false, better = "better", worse = "worse", name = "" } = {}) {
   const w = W(host, 130, 520), h = 54, m = { l: 8, r: 8 };
   const vals = Object.values(values).filter((v) => v != null);
   const lo = Math.min(...vals), hi = Math.max(...vals);
   const x = (v) => m.l + ((v - lo) / (hi - lo || 1)) * (w - m.l - m.r);
   const dots = Object.entries(values).filter(([, v]) => v != null && v !== values[highlight]).map(([c, v]) =>
-    `<circle cx="${x(v).toFixed(1)}" cy="22" r="4" fill="#9AA3AD" stroke="#EEF1F3" stroke-width="1.5"><title>${c} ${fmt(v)}</title></circle>`).join("");
+    `<circle cx="${x(v).toFixed(1)}" cy="22" r="4" fill="${C.quiet}" stroke="#EEF1F3" stroke-width="1.5"><title>${c} ${fmt(v)}</title></circle>`).join("");
   const hv = values[highlight];
   const leftLbl = lowerIsBetter ? better : worse, rightLbl = lowerIsBetter ? worse : better;
-  host.innerHTML = `<svg viewBox="0 0 ${w} ${h}" class="strip" role="img"><line x1="${m.l}" x2="${w - m.r}" y1="22" y2="22" class="grid"/>${dots}
+  host.innerHTML = `<svg viewBox="0 0 ${w} ${h}" class="strip" role="img" aria-label="${esc(`${name}: ${hv != null ? fmt(hv) : "no data"}. Large US airports range from ${fmt(lo)} to ${fmt(hi)}.`)}"><line x1="${m.l}" x2="${w - m.r}" y1="22" y2="22" class="grid"/>${dots}
     ${hv != null ? `<circle cx="${x(hv)}" cy="22" r="8" fill="${C.sign}" stroke="${C.ink}" stroke-width="2"/>` : ""}
     <text x="${m.l}" y="${h - 4}" class="axislbl">${esc(leftLbl)} ${fmt(lo)}</text><text x="${w - m.r}" y="${h - 4}" text-anchor="end" class="axislbl">${fmt(hi)} ${esc(rightLbl)}</text></svg>`;
 }
 
 /** 12 small monthly bars: grey, with the highest month in colour (and the lowest in blue if markLow). */
-export function monthBars(host, values, { color = C.miss, markLow = false, unit = "h", fmt = null, label = null } = {}) {
+export function monthBars(host, values, { color = C.miss, markLow = false, unit = "h", fmt = null, label = null, name = "" } = {}) {
   const top = label ? 16 : 0;
   const w = W(host, 200, 360), h = 70 + top, bw = (w - 4) / 12;
   const raw = values;
@@ -87,13 +92,12 @@ export function monthBars(host, values, { color = C.miss, markLow = false, unit 
   const mx = Math.max(1e-9, ...values);
   const real = raw.map((v, i) => [v, i]).filter(([v]) => v != null);
   const hi = real.length ? real.reduce((a, b) => (b[0] > a[0] ? b : a))[1] : -1, lo = real.length ? real.reduce((a, b) => (b[0] < a[0] ? b : a))[1] : -1;
-  const M = "JFMAMJJASOND";
-  host.innerHTML = `<svg viewBox="0 0 ${w} ${h}" class="mbars" role="img">${values.map((v, i) => {
+  const M = "JFMAMJJASOND", names = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  host.innerHTML = `<svg viewBox="0 0 ${w} ${h}" class="mbars" role="img" aria-label="${esc(`${name}. ${raw.map((v, i) => `${names[i]} ${v == null ? "no data" : label ? label(v) : `${v} ${unit}`}`).join(", ")}.`)}">${values.map((v, i) => {
     const bh = Math.max(1, (v / mx) * (h - 18 - top));
     const lab = label && (i === hi || i === lo) ? `<text x="${2 + i * bw + bw / 2}" y="${h - 18 - bh}" text-anchor="middle" class="axislbl strong">${label(raw[i])}</text>` : "";
     return `<rect data-i="${i}" x="${2 + i * bw + 1}" y="${h - 14 - bh}" width="${bw - 2}" height="${bh}" rx="2" fill="${i === hi && v > 0 ? color : markLow && i === lo ? C.route : C.quiet}"/>${lab}<text x="${2 + i * bw + bw / 2}" y="${h - 2}" text-anchor="middle" class="axislbl">${M[i]}</text>`;
   }).join("")}</svg>`;
-  const names = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   for (const r of host.querySelectorAll("rect")) {
     r.addEventListener("pointermove", (e) => { const v = raw[+r.dataset.i]; tip(`<b>${names[+r.dataset.i]}</b><br>${v == null ? "no data" : fmt ? fmt(v) : `${v} ${unit} per year`}`, e.clientX, e.clientY); });
     r.addEventListener("pointerleave", () => tip(null));
