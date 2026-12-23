@@ -88,8 +88,8 @@ input::-webkit-date-and-time-value { text-align: left; min-height: 1.6em; }
 /* empty date/time fields show nothing on iPhone, so draw the hint ourselves (and hide Chrome's own) */
 .f-date, .f-dep, .f-arr { position: relative; }
 .f-date:not(.has-value)::after, .f-dep:not(.has-value)::after, .f-arr:not(.has-value)::after {
-  position: absolute; left: 0.7rem; bottom: 0; line-height: 2.75rem; color: #A9B2BC; pointer-events: none;
-  font-family: var(--cond); font-weight: 600; font-size: 1.15rem; letter-spacing: 0.03em;
+  position: absolute; left: 0.7rem; bottom: 0; line-height: 2.75rem; color: var(--mute); pointer-events: none;
+  font-family: var(--cond); font-weight: 500; font-size: 1.15rem; letter-spacing: 0.03em;
 }
 .f-date:not(.has-value)::after { content: "Date"; }
 .f-dep:not(.has-value)::after, .f-arr:not(.has-value)::after { content: "--:--"; }
