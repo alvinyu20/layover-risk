@@ -120,6 +120,7 @@ jobs:
             node test_scenarios.mjs http://localhost:8765
           fi
           node test_booking.mjs
+          node test_trips.mjs
 
       - name: Quality gate
         working-directory: pipeline

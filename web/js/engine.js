@@ -167,6 +167,26 @@ export class Engine {
     return { status, cands, schedMonth, seenDate: seen[0]?.src || null, stale, usualDate: cs?.src || null };
   }
 
+  /**
+   * The same airline's later flights from o to d on a date, soonest first: [{number, dep, arr}] (hhmm local, arr may be null).
+   * Flights tracked last week if there are any, since the schedule is months old; otherwise the schedule.
+   */
+  async laterOnDay(carrier, o, d, date, after, not) {
+    const own = [...new Set([carrier, CARRIER_ALIAS[carrier] || carrier])], nums = new Set();
+    const s = await this.flightsFor(own.at(-1)), at = s?.fields.indexOf("crs_dep");
+    for (const [k, row] of Object.entries(s?.rows || {})) { const [n, a, b] = k.split("|"); if (a === o && b === d && row[at] != null) nums.add(n); }
+    for (const c of own) for (const [n, r] of Object.entries((await this.timesFor(c))?.t || {})) if (r[`${o}-${d}`]) nums.add(n);
+    nums.delete(String(not));
+    let out = [];
+    for (const number of nums) {
+      const c = (await this.findFlight(carrier, number, { date, origin: o, dest: d })).cands[0];
+      if (c?.dep != null && c.dowOk !== false) out.push({ number, dep: c.dep, arr: c.arr, seen: c.src.has("seen") });
+    }
+    if (out.some((x) => x.seen)) out = out.filter((x) => x.seen);
+    out = out.filter((x) => x.dep > after).sort((p, q) => p.dep - q.dep);
+    return out.filter((x, i) => !i || x.dep !== out[i - 1].dep);      // one plane can carry two numbers
+  }
+
   async flightStats(carrier, number, o, d) {
     const s = await this.flightsFor(carrier);
     if (!s || !number) return null;
@@ -241,7 +261,7 @@ export class Engine {
    * conn: { inbound:{carrier,number,origin,dest,depUTC:Date,arrUTC:Date,block}, outbound:{carrier,number,origin,dest,depUTC,block},
    *         transfer:{...options} }
    */
-  async score(conn) {
+  async score(conn, { quick = false } = {}) {
     const alias = (leg) => (CARRIER_ALIAS[leg.carrier] ? { ...leg, carrier: CARRIER_ALIAS[leg.carrier], aliasOf: leg.carrier } : leg);
     const I = alias(conn.inbound), O = alias(conn.outbound);
     const hub = I.dest;
@@ -312,6 +332,7 @@ export class Engine {
     const mixed = (fx, Tlist) => scen.reduce((acc, sc) => acc + sc.w * pAt({ ...fx, ...sc.feats }, Tlist), 0);
 
     const pMiss = mixed(f, Tq);
+    if (quick) return { pMiss, L };      // just the odds, for comparing flights
     // probability the inbound is cancelled/diverted (miss even with unlimited slack)
     const pFloor = mixed({ ...f, L: L_MAX, dep_hr_out: (arrL.hr + L_MAX / 60) % 24 }, [T_MIN]);
     const pNoWx = pAt(withWx(f, null, null), Tq);

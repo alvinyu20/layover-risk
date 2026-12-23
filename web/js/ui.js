@@ -105,9 +105,46 @@ export function nav(active) {
   const el = document.createElement("header");
   el.className = "nav";
   el.innerHTML = `<a class="brand" href="index.html">${icon("plane", "brand-ic")}<span>Layover Risk</span></a>
-    <nav><a href="index.html" ${active === "check" ? 'aria-current="page"' : ""}>${icon("route")}<span>Check a connection</span></a>
-    <a href="airports.html" ${active === "airports" ? 'aria-current="page"' : ""}>${icon("globe")}<span>Airports</span></a></nav>`;
+    <nav><a href="index.html" ${active === "check" ? 'aria-current="page"' : ""}>${icon("route")}<span>Check<span class="wide"> a connection</span></span></a>
+    <a href="airports.html" ${active === "airports" ? 'aria-current="page"' : ""}>${icon("globe")}<span>Airports</span></a>
+    <a href="record.html" ${active === "record" ? 'aria-current="page"' : ""}>${icon("trend")}<span>Track record</span></a></nav>`;
   document.body.prepend(el);
+}
+
+/**
+ * A bar of links to a long page's sections, kept in view while it scrolls. Sections name themselves with data-jump.
+ * Buttons rather than #links, because the airports page keeps its region in the address. Returns a function to call when sections change.
+ */
+export function jumpBar(bar) {
+  let hold = 0;
+  const sections = () => $$("[data-jump]").filter((e) => e.offsetParent);
+  // whatever is stuck to the top of the window sits over the section's start
+  const top = () => parseFloat(getComputedStyle(bar).top) + bar.offsetHeight + 12;
+  const mark = (name) => { for (const b of $$("button", bar)) { const on = b.dataset.to === name, was = b.getAttribute("aria-current") === "true"; b.setAttribute("aria-current", on);
+    if (on && !was) bar.scrollTo({ left: b.offsetLeft - (bar.clientWidth - b.offsetWidth) / 2, behavior: "instant" }); } };
+  const spy = () => {
+    if (Date.now() < hold) return;
+    const S = sections(), end = scrollY + innerHeight >= document.documentElement.scrollHeight - 4;
+    const past = S.filter((e) => e.getBoundingClientRect().top <= top() + 8), lead = end ? S.at(-1) : past.at(-1);
+    // side by side, the first one counts
+    mark(lead ? S.find((e) => Math.abs(e.getBoundingClientRect().top - lead.getBoundingClientRect().top) < 4).dataset.jump : null);
+  };
+  const draw = () => {
+    const S = sections();
+    bar.hidden = S.length < 3;
+    bar.innerHTML = S.map((e) => `<button type="button" data-to="${esc(e.dataset.jump)}">${esc(e.dataset.jump)}</button>`).join("");
+    spy();
+  };
+  bar.addEventListener("click", (e) => {
+    const b = e.target.closest("button"), to = b && sections().find((s) => s.dataset.jump === b.dataset.to);
+    if (!to) return;
+    hold = Date.now() + 900; mark(b.dataset.to);
+    scrollTo({ top: scrollY + to.getBoundingClientRect().top - top(), behavior: reducedMotion() ? "instant" : "smooth" });
+  });
+  let raf; addEventListener("scroll", () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(spy); }, { passive: true });
+  addEventListener("resize", spy);
+  draw();
+  return draw;
 }
 
 let tipEl;

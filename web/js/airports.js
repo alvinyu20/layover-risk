@@ -1,4 +1,4 @@
-import { nav, icon, grade, getJSON, divColor, DIV_STEPS, pct, num, esc, tip, openAirport, $, $$, C, CARRIER_NAMES } from "./ui.js";
+import { nav, jumpBar, icon, grade, getJSON, divColor, DIV_STEPS, pct, num, esc, tip, openAirport, $, $$, C, CARRIER_NAMES } from "./ui.js";
 import { WorldMap } from "./map.js";
 import { delayClock, monthBars } from "./charts.js";
 
@@ -79,6 +79,7 @@ function lateByMonth(codes) {
   return { v, n: src.length, est: src.some((c) => A[c].src === "euro") };
 }
 
+let redraw = null;      // the jump bar, whose sections depend on the region
 function show(r, animate = true) {
   const codes = Object.keys(A).filter((c) => r === "world" || area(c) === r), inR = new Set(codes);
   const us = r === "world" || r === "na";
@@ -151,11 +152,11 @@ function show(r, animate = true) {
   const nGr = codes.filter((c) => G(c).c).length;
   const byG = [..."ABCDF"].map((g) => [g, codes.filter((c) => G(c).c === g).sort((p, q) => (pleasant.indexOf(p) + 1 || 99) - (pleasant.indexOf(q) + 1 || 99))]);
   const gMax = Math.max(1, ...byG.map(([, l]) => l.length));
-  $("#nat").innerHTML = (us ? `<div class="nat-block"><h2>When delays happen <span class="tag">US</span></h2><div id="nat-clock"></div></div>
-      <div class="nat-block"><h2>Airlines, on time <span class="tag">US</span></h2><div id="airlines"></div></div>` : "")
-    + (months ? `<div class="nat-block"><h2>Late arrivals by month</h2><div class="mbar-wide" id="nat-months"></div>
+  $("#nat").innerHTML = (us ? `<div class="nat-block" data-jump="Delays"><h2>When delays happen <span class="tag">US</span></h2><div id="nat-clock"></div></div>
+      <div class="nat-block" data-jump="Airlines"><h2>Airlines, on time <span class="tag">US</span></h2><div id="airlines"></div></div>` : "")
+    + (months ? `<div class="nat-block" data-jump="Delays"><h2>Late arrivals by month</h2><div class="mbar-wide" id="nat-months"></div>
       <p class="hint">${r === "la" ? `${months.n} Brazilian airports, measured. Cancelled flights count as late.` : `${months.n} airports, weighted by flights.${months.est ? " Partly estimated from EUROCONTROL data." : ""}`}</p></div>` : "")
-    + (nGr ? `<div class="nat-block"><h2>Comfort grades</h2><ol class="gdist">${byG.map(([g, l]) => `<li>${grade(g, "Comfort")}${nGr <= 30
+    + (nGr ? `<div class="nat-block" data-jump="Comfort"><h2>Comfort grades</h2><ol class="gdist">${byG.map(([g, l]) => `<li>${grade(g, "Comfort")}${nGr <= 30
       ? `<span class="codes">${l.map((c) => `<a href="${href(c)}" title="${esc(place(A[c]))}">${c}</a>`).join("") || "–"}</span>`
       : `<span class="bar"><i style="width:${((l.length / gMax) * 100).toFixed(0)}%;background:${C.ink}"></i></span><span class="v">${l.length}</span>`}</li>`).join("")}</ol></div>` : "");
   if (us) { delayClock($("#nat-clock"), nat.hour, { size: 280 }); drawAirlines($("#airlines")); }
@@ -166,6 +167,7 @@ function show(r, animate = true) {
     us ? `US: ${fmtM(S.period[0])} – ${fmtM(S.period[1])}, ${num(nat.n)} flights (BTS). Weather: 3 years of airport observations (IEM).` : "",
     r === "eu" || r === "world" ? "Europe: ACI 2025, UK CAA and EUROCONTROL." : "", r === "la" || r === "world" ? "Brazil: ANAC." : "",
   ].filter(Boolean).join(" ");
+  redraw?.();
 }
 
 function drawAirlines(host) {
@@ -188,3 +190,4 @@ for (const b of $$(".zoom [data-z]")) b.addEventListener("click", () => map.zoom
 const fromHash = () => (NAMES[location.hash.slice(1)] ? location.hash.slice(1) : "na");
 addEventListener("hashchange", () => show(fromHash()));
 show(fromHash(), false);
+redraw = jumpBar($("#jump"));

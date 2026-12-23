@@ -12,8 +12,13 @@ const REGIONS = {
   oc: [[112, -48], [179, -8]],
 };
 
-export function boundsFor(world, lonlats, pad = 0.12) {
+/** routes: [[from, to]] whose curves must fit too, since long ones bow well above both ends. */
+export function boundsFor(world, lonlats, pad = 0.12, routes = []) {
   const pts = lonlats.map(([lo, la]) => project(world, lo, la));
+  for (const [a, b] of routes) {
+    const d = arc(world, a, b);
+    if (d.lastIndexOf("M") === 0) for (const p of d.slice(1).split("L")) pts.push(p.split(",").map(Number));      // not across the dateline
+  }
   let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
   for (const [x, y] of pts) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
   const w = Math.max(40, x1 - x0), h = Math.max(20, y1 - y0);

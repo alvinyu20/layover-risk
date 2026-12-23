@@ -250,6 +250,12 @@ out of departures operated.
   such on the site. 125 hubs have hand-written transfer rules; any other airport gets typical
   times and its region's punctuality.
 
+## Later flights
+
+The result lists the same airline's later flights that day, each with its own odds. They come from flights tracked last week on that weekday, or
+from the last US schedule where none were tracked. Each is scored like the trip itself, except that a gate area you gave for your own flight isn't
+assumed for another one. The list can miss flights: tracking has gaps, other airlines and codeshares aren't included, and schedules change.
+
 ## Track record
 
 Each month's odds are graded on flights the model never saw (`pipeline/track_record.py`, shown on `record.html`):

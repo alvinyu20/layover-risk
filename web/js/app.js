@@ -3,6 +3,7 @@ import { nav, icon, grade, esc, $, $$, C, reducedMotion, clockTime, CARRIER_NAME
 import { parseBooking } from "./booking.js";
 import { WorldMap, boundsFor } from "./map.js";
 import { shareTrip } from "./share.js";
+import { encodeTrip, isBlank, tripFromHash, loadDraft, saveDraft, recentTrips, rememberTrip, forgetTrip } from "./trips.js";
 
 nav("check");
 const engine = new Engine();
@@ -27,6 +28,8 @@ const localDate = (d, tz) => new Intl.DateTimeFormat("en-CA", { timeZone: tz, ye
 const hhmmToStr = (v) => (v == null ? "" : `${String(Math.floor(v / 100) % 24).padStart(2, "0")}:${String(v % 100).padStart(2, "0")}`);
 const pct = (p) => (p < 0.01 ? "<1" : p > 0.99 ? ">99" : p < 0.1 ? (p * 100).toFixed(1) : Math.round(p * 100).toString());
 const band = (p) => (p < 0.05 ? "Low risk" : p < 0.12 ? "Moderate risk" : p < 0.25 ? "High risk" : "Very high risk");
+/** 0.058 -> "About 1 in 17 people" */
+const people = (p) => (p < 0.01 ? "Fewer than 1 in 100 people" : p < 0.28 ? `About 1 in ${Math.round(1 / p)} people` : p < 0.95 ? `About ${Math.round(p * 10)} in 10 people` : "Nearly everyone");
 const parseCode = (s) => { const m = /^\s*([A-Za-z0-9]{2})\s*(\d{1,4})\s*$/.exec(s || ""); return m ? { carrier: m[1].toUpperCase(), number: String(+m[2]) } : null; };
 
 // ------------------------------------------------------------------ option controls
@@ -127,6 +130,7 @@ function addLeg(values = {}, { focus = false } = {}) {
   let t;
   code.addEventListener("input", () => {
     code.value = code.value.toUpperCase();
+    if (li.dataset.filled) { for (const k of ["filled", "times", "confirmed", "destSrc"]) delete li.dataset[k]; }      // a different flight, so not these times
     clearTimeout(t);
     if (parseCode(code.value)) t = setTimeout(() => lookupLeg(li), 350);
     else setStatus(li, "");
@@ -152,13 +156,14 @@ function addLeg(values = {}, { focus = false } = {}) {
   for (const n of ["date", "dep", "arr"]) $(`[name=${n}]`, li).addEventListener("blur", () => markValues(li));
   const tog = $(".stop-toggle", li);
   tog.addEventListener("click", () => { const o = $(".stop-opts", li); o.hidden = !o.hidden; tog.setAttribute("aria-expanded", !o.hidden); stopSummary(li); });
-  $(".stop-opts", li).addEventListener("change", () => stopSummary(li));
+  $(".stop-opts", li).addEventListener("change", () => { stopSummary(li); keep(); });
   stopSummary(li);
   refresh();
   $(".ticket", li).addEventListener("click", (e) => {
     fold(li, false);
     if (e.detail === 0 || matchMedia("(hover: hover)").matches) code.focus();      // on a phone, don't throw the keyboard up
   });
+  $(".leg-edit", li).addEventListener("input", () => { delete li.dataset.was; });
   $(".leg-edit", li).addEventListener("focusout", () => settle(li));
   if (focus) code.focus();
   return li;
@@ -226,6 +231,7 @@ function refresh() {
   });
   $("#add-leg").innerHTML = `${icon("plus")}<span>Add a flight</span>`;
   drawHero();
+  keep();
 }
 
 function setStatus(li, html, cls = "") {
@@ -420,7 +426,7 @@ function drawHero(draw = 0) {
   const g = (c) => [engine.apt(c).lon, engine.apt(c).lat];
   const all = [...new Set(P.flat())];
   const ends = (i) => i === 0 || i === all.length - 1;
-  heroMap.view(boundsFor(heroMap.world, all.map(g), 0.04), !drawHero.first, clearOf());
+  heroMap.view(boundsFor(heroMap.world, all.map(g), 0.04, P.map(([o, d]) => [g(o), g(d)])), !drawHero.first, clearOf());
   drawHero.first = false;
   heroMap.setDots(all.map((c, i) => ({ code: c, lon: g(c)[0], lat: g(c)[1], r: ends(i) ? 5 : 7, fill: ends(i) ? C.ink : C.sign, cls: ends(i) ? "" : "here" })));
   heroMap.placeLabels(all.map((c) => ({ at: g(c), text: c, size: 16, gap: 12, to: P.flatMap(([o, d]) => (o === c ? [g(d)] : d === c ? [g(o)] : [])) })));
@@ -432,6 +438,8 @@ drawHero.first = true;
 function setView(v) {
   document.body.dataset.view = v;
   $("#tripbar").hidden = v !== "result";
+  if (v === "form") drawRecent();
+  keep();
   scrollTo({ top: 0, behavior: "instant" });
 }
 addEventListener("popstate", () => {
@@ -444,14 +452,36 @@ function drawTripbar({ R }) {
   $("#tripbar").innerHTML = `<div class="tb-trip"><b>${stops.map(esc).join(`<i>${icon("arrow")}</i>`)}</b><span>${d0}${d1 !== d0 ? ` – ${d1}` : ""}</span></div>
     <button type="button" id="share">${icon("share")}<span>Share</span></button><button type="button" id="edit">${icon("edit")}<span>Edit</span></button>`;
   $("#edit").addEventListener("click", () => (location.hash === "#result" ? history.back() : (setView("form"), drawHero())));
-  const b = $("#share");
-  b.addEventListener("click", async () => {
-    b.disabled = true;
-    try { if (await shareTrip(last, engine, heroMap.world) === "saved") { $("span", b).textContent = "Saved"; setTimeout(() => { $("span", b).textContent = "Share"; }, 2500); } }
-    catch (ex) { console.error(ex); $("span", b).textContent = "Couldn't share"; }
-    b.disabled = false;
+  $("#tripbar").insertAdjacentHTML("beforeend", `<div class="share-menu" id="share-menu" hidden>
+    <button type="button" id="share-link">${icon("route")}<span><b>Send a link</b><small>Opens this trip, with its flights and dates</small></span></button>
+    <button type="button" id="share-pic">${icon("ticket")}<span><b>Send a picture</b><small>The route and the odds</small></span></button>
+    <input id="share-url" readonly aria-label="Link to this trip" hidden><p id="share-msg" role="status"></p></div>`);
+  const b = $("#share"), menu = $("#share-menu"), msg = $("#share-msg");
+  b.setAttribute("aria-expanded", "false"); b.setAttribute("aria-controls", "share-menu");
+  const open = (on) => { menu.hidden = !on; b.setAttribute("aria-expanded", on); msg.textContent = ""; $("#share-url").hidden = true; };
+  b.addEventListener("click", () => open(menu.hidden));
+  $("#tripbar").onkeydown = (e) => { if (e.key === "Escape" && !menu.hidden) { open(false); b.focus(); } };
+  $("#share-link").addEventListener("click", async () => {
+    const url = `${location.origin}${location.pathname}#trip=${encodeTrip(tripOf(last.R))}`;
+    // the phone's own share sheet; it only opens straight from a tap, so nothing may come before it
+    if (navigator.share && matchMedia("(pointer: coarse)").matches) {
+      try { await navigator.share({ title: "Layover Risk", text: shareText(last), url }); return open(false); }
+      catch (ex) { if (ex.name === "AbortError") return; }
+    }
+    try { await navigator.clipboard.writeText(url); msg.textContent = "Link copied."; }
+    catch { const f = $("#share-url"); f.value = url; f.hidden = false; f.focus(); f.select(); msg.textContent = "Copy this link."; }
+  });
+  $("#share-pic").addEventListener("click", async (e) => {
+    const p = e.currentTarget; p.disabled = true;
+    try { const how = await shareTrip(last, engine, heroMap.world); if (how === "saved") msg.textContent = "Picture saved."; else open(false); }
+    catch (ex) { console.error(ex); msg.textContent = "Couldn't make the picture. Try the link instead."; }
+    p.disabled = false;
   });
 }
+document.addEventListener("pointerdown", (e) => { const m = $("#share-menu"); if (m && !m.hidden && !e.target.closest("#share-menu, #share")) $("#share").click(); });
+
+const shareText = ({ R, results }) => `${[R[0].origin, ...R.map((x) => x.dest)].join(" → ")}, ${dayName(R[0].date)}: ${results.length === 1
+  ? `${pct(results[0].r.pMiss)}% chance of missing the connection` : `${pct(results.reduce((a, x) => a * (1 - x.r.pMiss), 1))}% chance of making every connection`}`;
 
 /** Settle a number into place like a departure board. The final value is there for screen readers from the start. */
 function flap(el, text) {
@@ -473,7 +503,7 @@ function flap(el, text) {
 }
 
 // ------------------------------------------------------------------ scoring
-async function run(e, tour = false) {
+async function run(e, { tour = false, still = false } = {}) {
   e?.preventDefault();
   const err = $("#form-error");
   err.hidden = true;
@@ -499,9 +529,10 @@ async function run(e, tour = false) {
         outbound: { carrier: O.carrier, number: O.number, origin: O.origin, dest: O.dest, depUTC: O.depUTC, block: O.block },
         transfer: { seat: I.seat, gates: I.gates, bags: I.bags, tickets: I.tickets, ...who },
       });
-      results.push({ I, O, r });
+      results.push({ I, O, r, later: await laterFlights(I, O, who, R[i + 2]).catch((ex) => { console.error(ex); return []; }) });
     }
     last = { results, R };
+    if (!isExample) rememberTrip(tripOf(R), whoOn(), today());
     render(results);
     welcomeDone();
     if (tour) addTips();
@@ -509,10 +540,13 @@ async function run(e, tour = false) {
     if (location.hash !== "#result") history.pushState(null, "", "#result");      // Back returns to the form
     setView("result");
     drawHero(900);
-    $$("#results .pct").forEach((el) => flap(el, el.dataset.v));
+    if (!still) $$("#results .pct").forEach((el) => flap(el, el.dataset.v));
+    return true;
   } catch (ex) {
     err.textContent = ex.message; err.hidden = false;
     console.error(ex);
+    if (document.body.dataset.view === "result") { if (location.hash === "#result") history.replaceState(null, "", location.pathname + location.search); setView("form"); }
+    err.scrollIntoView({ block: "nearest" });
   } finally {
     btn.disabled = false; btn.textContent = "Check my connections";
   }
@@ -530,11 +564,11 @@ function welcome() {
   $("#tour-no").innerHTML = icon("close");
   $("#new-here").hidden = false;
   $("#tour-no").addEventListener("click", welcomeDone);
-  $("#trip").addEventListener("input", () => { $("#new-here").hidden = true; }, { once: true });      // the example would wipe what they've typed
+  $("#trip").addEventListener("input", () => $("#new-here").classList.add("spent"), { once: true });      // the example would wipe what they've typed
   $("#tour").addEventListener("click", async (e) => {
     const b = e.currentTarget;
     b.disabled = true;
-    try { await loadExample(); await run(null, true); } catch (ex) { console.error(ex); }      // a failed load is explained in the footer
+    try { await loadExample(); await run(null, { tour: true }); } catch (ex) { console.error(ex); }      // a failed load is explained in the footer
     b.disabled = false;
   });
 }
@@ -552,8 +586,7 @@ function addTips() {
   tip($(".drivers", el), "beforebegin", "<b>What's behind it.</b> Blue helps you, magenta hurts.");
   $(".conn-side", el).insertAdjacentHTML("beforeend", `<button type="button" class="primary" id="try-yours">Now try yours</button>`);
   $("#try-yours").addEventListener("click", () => {
-    $("#legs").innerHTML = ""; $("[name=start]").value = "";
-    addLeg(); addLeg();
+    clearForm();
     if (location.hash === "#result") history.back(); else { setView("form"); drawHero(); }
   });
 }
@@ -566,8 +599,8 @@ function render(results) {
     const all = results.reduce((a, x) => a * (1 - x.r.pMiss), 1);
     root.insertAdjacentHTML("beforeend", `<div class="overall">${icon("check")}<b>${pct(all)}%</b><span>chance you make every connection</span></div>`);
   }
-  for (const { I, O, r } of results) {
-    const el = renderConn(I, O, r);
+  for (const { I, O, r, later } of results) {
+    const el = renderConn(I, O, r, later);
     const unc = [I, O].filter((x) => x.unconfirmed).map((x) => `${x.carrier} ${x.number}`);
     if (unc.length) $(".sign", el).insertAdjacentHTML("afterend", `<p class="alert">${icon("clock")} ${unc.join(" and ")}: estimated times. Check them against your booking, because a different time changes these odds.</p>`);
     root.appendChild(el);
@@ -635,7 +668,7 @@ function recordLine(r) {
   return `<a class="record-line" href="record.html">${icon("trend")}<span>${when} ${P(t.bins[b])}–${P(t.bins[b + 1])}%, <b>${pct(hit / n)}%</b> missed it. <u>Track record</u></span></a>`;
 }
 
-function renderConn(I, O, r) {
+function renderConn(I, O, r, later) {
   const hub = I.dest, A = engine.apt(hub) || {};
   const el = document.createElement("article");
   el.className = "conn";
@@ -645,7 +678,7 @@ function renderConn(I, O, r) {
   const w0 = r.weather.hub, bad = w0 && (w0.base[1] || w0.base[2] || w0.base[3] || w0.base[0] >= 2);
   // what a traveller must not miss stays out of "More detail"
   const alerts = [
-    r.next && !r.next.count && `${icon("cancel")} That's the last ${esc(O.carrier)} flight to ${esc(O.dest)} that day.`,
+    r.next && !r.next.count && !later.length && `${icon("cancel")} That's the last ${esc(O.carrier)} flight to ${esc(O.dest)} that day.`,
     I.tickets === "separate" && `${icon("ticket")} Separate bookings: the airline doesn't have to rebook you if you miss it.`,
     r.nas?.length && `${icon("tower")} ${r.nas.map(esc).join("; ")}`,
     bad && `${icon(desc(w0.base)[0])} ${desc(w0.base)[1]} forecast at ${esc(hub)} when you land.`,
@@ -655,12 +688,13 @@ function renderConn(I, O, r) {
       <div class="sign" role="group" aria-label="Risk of missing ${esc(O.carrier + O.number)} at ${esc(hub)}">
         <div class="apt"><a href="airport.html?code=${esc(hub)}">${esc(hub)}</a> <span>${esc(A.city || A.name || "")}</span></div>
         <div class="pct" data-v="${esc(pct(r.pMiss))}">${esc(pct(r.pMiss))}<small>%</small></div>
-        <div class="what"><b>${band(r.pMiss)}</b>of missing ${esc(O.carrier)} ${esc(O.number)} to ${esc(O.dest)}</div>
+        <div class="what"><b>${band(r.pMiss)}</b>${people(r.pMiss)} would miss ${esc(O.carrier)} ${esc(O.number)} to ${esc(O.dest)}</div>
         ${hubGrades(hub)}
         <div class="meta"><span>${icon("clock")}${fmtDur(L)} layover</span><span>${icon("layers")}${conf}</span></div>
       </div>
       ${recordLine(r)}
       ${alerts.map((a) => `<p class="alert">${a}</p>`).join("")}
+      ${laterBlock(O, r, later)}
     </div>
     <div class="conn-side">
       ${timeline(I, O, r, L)}
@@ -671,9 +705,9 @@ function renderConn(I, O, r) {
     }).join("") : `<li class="none">${icon("check")}Typical on every factor</li>`}</ul>
         <p class="caption">percentage points vs a typical connection${r.pFloor >= 0.005 ? `. ${r.pFloor < 0.01 ? "Under 1" : pct(r.pFloor)}% is the inbound being cancelled.` : ""}</p></div>
     </div>
-    <details class="more-detail"><summary><span>More detail</span><small>backup flights, weather, risk charts</small></summary>
+    <details class="more-detail"><summary><span>More detail</span><small>weather, cancellation, risk charts</small></summary>
       <div class="md-grid">
-        <div class="block missbox"><h3>If you miss it</h3><div class="miss"></div></div>
+        <div class="block missbox"><h3>Onward flight</h3><div class="miss"></div></div>
         <div class="block wx"><h3>${esc(hub)} weather</h3></div>
         <div class="block curve"><h3>Risk by layover length</h3><div class="chart"></div></div>
         <div class="block ribbon"><h3>Time you need vs risk</h3><div class="chart"></div></div>
@@ -684,13 +718,9 @@ function renderConn(I, O, r) {
   det.addEventListener("toggle", el._draw);
 
   const miss = $(".miss", el);
-  let mt = "";
-  if (r.next) {
-    mt += r.next.count ? `<div class="board-times">${r.next.times.slice(0, 6).map((t) => `<span>${icon("plane")}${clockTime(t)}</span>`).join("")}${r.next.count > 6 ? `<span>+${r.next.count - 6}</span>` : ""}</div><p class="caption">later ${esc(O.carrier)} flights to ${esc(O.dest)} that day</p>`
-      : `<p class="lastf">${icon("cancel")} Last ${esc(O.carrier)} flight to ${esc(O.dest)} that day</p>`;
-  }
-  mt += `<p class="cx">${icon("cancel")} ${pct(r.pCx)}% chance the onward flight is cancelled</p>`;
-  miss.innerHTML = mt;
+  miss.innerHTML = `<p class="cx">${icon("cancel")} ${pct(r.pCx)}% chance it's cancelled</p>`;
+  for (const b of $$(".later button[data-n]", el)) b.addEventListener("click", () => swapFlight(I, O, later.find((x) => x.number === b.dataset.n)));
+  $(".swap-back", el)?.addEventListener("click", () => swapBack(I, O));
 
   const wx = $(".wx", el), w = r.weather.hub;
   if (w) {
@@ -701,6 +731,78 @@ function renderConn(I, O, r) {
   const raw = r.weather.raw;
   if (raw?.metar || raw?.taf) wx.insertAdjacentHTML("beforeend", `<details><summary>METAR / TAF</summary><div class="raw">${esc(raw.metar || "")}\n\n${esc(raw.taf || "")}</div></details>`);
   return el;
+}
+
+// ------------------------------------------------------------------ later flights
+const SHOW_LATER = 5;
+// a gate you told us about belongs to the flight you picked, not to a later one
+const gatesFor = (g) => (g === "same" || g === "concourse" ? "unknown" : g);
+
+/** The same airline's later flights that day, each with its own odds. after: the flight that follows, if there is one. */
+async function laterFlights(I, O, who, after) {
+  const tz = engine.apt(O.origin).tz, tzD = engine.apt(O.dest).tz;
+  const all = await engine.laterOnDay(O.carrier, O.origin, O.dest, O.date, +O.dep.replace(":", ""), O.number), out = [];
+  for (const f of all) {
+    const dep = hhmmToStr(f.dep), depUTC = localToUTC(O.date, dep, tz), L = (depUTC - I.arrUTC) / 60000;
+    if (L <= 0 || L > 1440) continue;
+    const arr = f.arr != null ? hhmmToStr(f.arr) : "";
+    let arrUTC = arr ? localToUTC(O.date, arr, tzD) : new Date(+depUTC + (engine.estBlock(O.origin, O.dest) || O.block) * 60000);
+    while (arrUTC <= depUTC) arrUTC = new Date(+arrUTC + 864e5);
+    if (out.length === SHOW_LATER) { out.more = (out.more || 0) + 1; continue; }
+    const r = await engine.score({
+      inbound: { carrier: I.carrier, number: I.number, origin: I.origin, dest: I.dest, depUTC: I.depUTC, arrUTC: I.arrUTC, block: I.block },
+      outbound: { carrier: O.carrier, number: f.number, origin: O.origin, dest: O.dest, depUTC, block: (arrUTC - depUTC) / 60000 },
+      transfer: { seat: I.seat, gates: gatesFor(I.gates), bags: I.bags, tickets: I.tickets, ...who },
+    }, { quick: true });
+    out.push({ number: f.number, dep, arr, L, p: r.pMiss, late: !!after && arrUTC >= after.depUTC });
+  }
+  return out;
+}
+
+function laterBlock(O, r, later) {
+  const was = O.li.dataset.was && JSON.parse(O.li.dataset.was);
+  const undo = was ? `<button type="button" class="quiet swap-back">Back to ${esc(was.code)}, ${clockTime(was.dep)}</button>` : "";
+  const title = `<h3>Later flights to ${esc(O.dest)}</h3>`;
+  if (later.length) return `<div class="block later">${title}${undo}<ul>${later.map((x) => {
+    const inner = `<b>${clockTime(x.dep)}</b><span>${esc(O.carrier)} ${esc(x.number)}<small>${x.late ? "too late for your next flight" : `${fmtDur(x.L)} layover`}</small></span><b class="lp">${pct(x.p)}%</b>`;
+    return `<li>${x.late || !x.arr ? `<div class="lrow">${inner}</div>` : `<button type="button" class="lrow" data-n="${esc(x.number)}" aria-label="Check ${esc(O.carrier)} ${esc(x.number)} at ${clockTime(x.dep)} instead: ${pct(x.p)}% chance of missing it">${inner}${icon("arrow")}</button>`}</li>`;
+  }).join("")}</ul><p class="caption">Your odds of missing each one. Tap to check it instead.${later.more ? ` ${later.more} more after these.` : ""}</p></div>`;
+  if (r.next?.count) return `<div class="block later">${title}${undo}<div class="board-times">${r.next.times.slice(0, 6).map((t) => `<span>${icon("plane")}${clockTime(t)}</span>`).join("")}${r.next.count > 6 ? `<span>+${r.next.count - 6}</span>` : ""}</div></div>`;
+  return undo ? `<div class="block later">${undo}</div>` : "";
+}
+
+/** Put another flight in this one's place and check the trip again. The first swap remembers what you had. */
+function swapFlight(I, O, f) {
+  const li = O.li;
+  forgetTrip(tripOf(last.R), today());      // one recent trip, not one for each flight tried
+  if (!li.dataset.was) li.dataset.was = JSON.stringify({ code: val(li, "code"), dep: O.dep, arr: O.arr, times: li.dataset.times || "", confirmed: li.dataset.confirmed || "", gates: segVal(I.li, "gates") });
+  setGates(I.li, gatesFor(segVal(I.li, "gates")));
+  setFlight(li, { code: `${O.carrier} ${f.number}`, dep: f.dep, arr: f.arr }, true);
+  run();
+}
+function swapBack(I, O) {
+  forgetTrip(tripOf(last.R), today());
+  const was = JSON.parse(O.li.dataset.was);
+  delete O.li.dataset.was;
+  setGates(I.li, was.gates);
+  setFlight(O.li, was, was.times === "schedule" && !was.confirmed);
+  run();
+}
+const setGates = (li, v) => { const x = $(`.seg[data-name=gates] input[value="${v}"]`, li); if (x) x.checked = true; stopSummary(li); };
+
+/** Fill one card with a flight whose times are known. est: they're our estimate, so ask the traveller to check them. */
+function setFlight(li, { code, dep, arr }, est) {
+  for (const [k, v] of Object.entries({ code, dep, arr })) $(`[name=${k}]`, li).value = v;
+  li.dataset.filled = "1"; li.dataset.destSrc = "user";
+  knownTimes(li, est);
+  refresh();
+  if (isDone(li)) fold(li, true);
+}
+function knownTimes(li, est) {
+  li.dataset.times = est ? "schedule" : "user";
+  if (est) delete li.dataset.confirmed; else li.dataset.confirmed = "1";
+  setStatus(li, est ? `${icon("clock")}<span>Estimated times. Check your booking.</span><button type="button" class="pick ok">They match</button>` : `${icon("check")}<span>Using your route and times.</span>`, est ? "check" : "ok");
+  $(".ok", li)?.addEventListener("click", () => { li.dataset.confirmed = "1"; setStatus(li, `${icon("check")}<span>Times confirmed.</span>`, "ok"); keep(); });
 }
 
 function svg(w, h, body) { return `<svg viewBox="0 0 ${w} ${h}" role="img">${body}</svg>`; }
@@ -754,11 +856,13 @@ addEventListener("resize", () => { clearTimeout(resizeT); resizeT = setTimeout((
 
 // ------------------------------------------------------------------ boot
 async function boot() {
-  if (location.hash === "#result") history.replaceState(null, "", location.pathname + location.search);   // a reload has no result to show
+  const link = tripFromHash(location.hash), draft = link ? null : loadDraft();
+  const again = !link && draft?.shown && location.hash === "#result";
+  if (location.hash && !again) history.replaceState(null, "", location.pathname + location.search);
+  if (link || again) { document.body.dataset.view = "result"; $("#results").innerHTML = `<p class="hint">Getting ${link ? "the" : "your"} trip…</p>`; }
   $("#you").innerHTML = YOU.map(([k, ic, l]) => `<label class="chip"><input type="checkbox" name="${k}">${icon(ic)}<span>${l}</span></label>`).join("");
   $("#paste-open").innerHTML = `${icon("ticket")}<span>Paste<span class="wide"> from your</span> booking</span>`;
   addLeg(); addLeg();
-  welcome();
   const start = $("[name=start]");
   start.addEventListener("input", () => {
     start.value = start.value.toUpperCase().replace(/[^A-Z]/g, "");
@@ -768,6 +872,9 @@ async function boot() {
   $("#add-leg").addEventListener("click", () => addLeg({}, { focus: true }));
   $("#trip").addEventListener("submit", run);
   $("#example").addEventListener("click", loadExample);
+  $("#clear").addEventListener("click", () => { clearForm(); drawRecent(); if (matchMedia("(hover: hover)").matches) $("[name=start]").focus({ preventScroll: true }); scrollTo({ top: 0, behavior: "instant" }); });
+  $("#you").addEventListener("change", keep);
+  $("#legs").addEventListener("input", (e) => { if (e.target.closest(".leg-edit")) isExample = false; });      // changed, so it's theirs now
   $("#paste-open").addEventListener("click", () => openPaste($("#paste").hidden));
   $("#paste-cancel").addEventListener("click", () => openPaste(false));
   $("#paste-go").addEventListener("click", applyPaste);
@@ -783,6 +890,92 @@ async function boot() {
     const wxT = engine.wx?.generated ? new Date(engine.wx.generated).toLocaleString([], { hour: "numeric", minute: "2-digit", month: "short", day: "numeric" }) : null;
     $("#data-status").textContent = `Flights through ${fmt(m.stats_months[m.stats_months.length - 1])}. ` + (wxT ? `Weather updated ${wxT}.` : "Live weather unavailable right now.");
   }).catch((e) => { $("#data-status").textContent = `Couldn't load the flight data (${e.message}). Reload to try again.`; throw e; });
+  if (link) openTrip(link);
+  else if (draft && !isBlank(draft.trip)) restore(draft, again);
+  else { restored = true; welcome(); drawRecent(); }
+}
+
+// ------------------------------------------------------------------ remembering the trip
+const today = () => new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+const whoOn = () => YOU.map(([k]) => k).filter((k) => $("#trip")[k]?.checked);
+/** The trip in the form, finished or not. */
+const formTrip = () => ({ start: /^[A-Z]{3}$/.test(startCode()) ? startCode() : "", legs: legsEl().slice(0, 8).map((li) => {
+  const p = parseCode(val(li, "code")), dest = val(li, "dest").toUpperCase();
+  return { carrier: p?.carrier || "", number: p?.number || "", date: val(li, "date"), dest: /^[A-Z]{3}$/.test(dest) ? dest : "", dep: val(li, "dep"), arr: val(li, "arr"),
+    seat: segVal(li, "seat"), gates: segVal(li, "gates"), bags: segVal(li, "bags"), tickets: segVal(li, "tickets"), est: li.dataset.times === "schedule" && !li.dataset.confirmed };
+}) });
+const tripOf = (R) => ({ start: R[0].origin, legs: R.map((l) => ({ ...l, est: l.unconfirmed })) });
+
+let restored = false, isExample = false;      // the example isn't one of the traveller's own trips
+/** Keep what's in the form for this tab, so Back, a reload or another page doesn't lose it. */
+function keep() {
+  const blank = isBlank(formTrip());
+  $("#clear").hidden = blank; $("#example").hidden = !blank;
+  if (restored) saveDraft(formTrip(), whoOn(), document.body.dataset.view === "result", scrollY, isExample);
+}
+addEventListener("pagehide", keep);
+
+function clearForm() {
+  isExample = false;
+  $("#legs").innerHTML = ""; $("[name=start]").value = ""; $("#form-error").hidden = true;
+  addLeg(); addLeg();
+}
+
+/** Put a trip into the form. Finished flights become tickets; anything missing is looked up. */
+async function fillForm(trip, who = []) {
+  await ready;
+  $("#legs").innerHTML = ""; $("[name=start]").value = trip.start; $("#form-error").hidden = true;
+  for (const [k] of YOU) $("#trip")[k].checked = who.includes(k);
+  for (const l of trip.legs) {
+    const li = addLeg({ code: l.carrier ? `${l.carrier} ${l.number}` : "", date: l.date, dest: l.dest, dep: l.dep, arr: l.arr });
+    for (const k of ["seat", "gates", "bags", "tickets"]) $(`.seg[data-name=${k}] input[value="${l[k]}"]`, li).checked = true;
+    stopSummary(li);
+    li.dataset.filled = "1";
+    if (l.dest) li.dataset.destSrc = "user";
+    if (l.dep && l.arr) knownTimes(li, l.est);
+  }
+  refresh();
+  for (const li of legsEl()) { if (!parseCode(val(li, "code"))) setStatus(li, ""); else if (isDone(li)) fold(li, true); else { delete li.dataset.filled; lookupLeg(li); } }
+  restored = true;
+  keep();
+}
+
+async function restore({ trip, who, y, example }, again) {
+  try {
+    isExample = example;
+    await fillForm(trip, who);
+    if (again && await run(null, { still: true })) scrollTo({ top: y, behavior: "instant" });
+  } catch (ex) { console.error(ex); setView("form"); }
+}
+
+/** A trip from a link or from the recent ones: fill it in and check it. */
+async function openTrip(trip, who) {
+  const mine = who || whoOn();
+  isExample = false;
+  try {
+    await fillForm(trip, mine);
+    // a recent trip may be weeks old, so look its estimated times up again
+    if (who) for (const li of legsEl()) if (li.dataset.times === "schedule" && !li.dataset.confirmed) {
+      const old = { code: val(li, "code"), dep: val(li, "dep"), arr: val(li, "arr") };
+      await lookupLeg(li);
+      if (!val(li, "dep") || !val(li, "arr")) setFlight(li, old, true);
+    }
+    await run();
+  }
+  catch (ex) { console.error(ex); restored = true; setView("form"); }
+}
+addEventListener("hashchange", () => {      // a link opened in this same tab
+  const t = tripFromHash(location.hash);
+  if (t) { history.replaceState(null, "", location.pathname + location.search); openTrip(t); }
+});
+
+/** Trips checked before on this device, offered while the form is still empty. */
+function drawRecent() {
+  const box = $("#recent"), list = isBlank(formTrip()) ? recentTrips(today()) : [];
+  box.hidden = !list.length;
+  box.innerHTML = list.length ? `<h2>Recent trips</h2><ul>${list.map(({ trip }, i) => `<li><button type="button" class="rt" data-i="${i}"><b>${[trip.start, ...trip.legs.map((l) => l.dest)].map(esc).join(`<i>${icon("arrow")}</i>`)}</b><span>${dayName(trip.legs[0].date)}<small>${trip.legs.map((l) => `${l.carrier} ${l.number}`).map(esc).join(", ")}</small></span></button><button type="button" class="icon-btn rx" data-i="${i}" aria-label="Forget this trip">${icon("close")}</button></li>`).join("")}</ul>` : "";
+  for (const b of $$(".rt", box)) b.addEventListener("click", () => openTrip(list[b.dataset.i].trip, list[b.dataset.i].who));
+  for (const b of $$(".rx", box)) b.addEventListener("click", () => { forgetTrip(list[b.dataset.i].trip, today()); drawRecent(); });
 }
 
 async function loadExample() {
@@ -794,11 +987,13 @@ async function loadExample() {
   const d = new Date(Date.now() + 864e5 * 10).toISOString().slice(0, 10);
   for (const leg of ex) {
     const li = addLeg({ code: `${leg.carrier} ${leg.number}`, dest: leg.dest, dep: leg.dep, arr: leg.arr, date: d });
-    li.dataset.times = "user"; li.dataset.confirmed = "1";
+    li.dataset.times = "user"; li.dataset.confirmed = "1"; li.dataset.filled = "1";
     setStatus(li, `${icon("check")}<span>Example flight from the latest schedule.</span>`, "ok");
   }
   refresh();
   legsEl().forEach((li) => fold(li, true));
+  isExample = true;
+  keep();
 }
 
 boot();

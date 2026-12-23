@@ -1,4 +1,4 @@
-import { nav, icon, grade, getJSON, divColor, pct, num, esc, tip, openAirport, $, C, CARRIER_NAMES } from "./ui.js";
+import { nav, jumpBar, icon, grade, getJSON, divColor, pct, num, esc, tip, openAirport, $, C, CARRIER_NAMES } from "./ui.js";
 import { WorldMap, boundsFor } from "./map.js";
 import { delayClock, lineChart, strip, monthBars } from "./charts.js";
 
@@ -39,6 +39,7 @@ if (!a) {
       </div>
     </section>
     <div class="amap-key" id="amap-key"></div>
+    <nav class="jump" id="jump" aria-label="On this page" hidden></nav>
     ${gradeCards()}
     <section class="tiles" id="tiles"></section>
     <section id="body"></section>`;
@@ -98,14 +99,14 @@ if (!a) {
     const hours = [6, 8, 10, 12, 14, 16, 18, 20, 22];
     body.innerHTML = `
       <section class="row2">
-        <div><h2>Late departures by hour</h2><div id="clock"></div></div>
-        <div><h2>Connection risk through the day</h2><div id="connhr"></div>
+        <div data-jump="Delays"><h2>Late departures by hour</h2><div id="clock"></div></div>
+        <div data-jump="Best time"><h2>Connection risk through the day</h2><div id="connhr"></div>
           ${bestIdx != null ? `<p class="callout">${icon("check")} Best time to connect: <b>${hh(hours[bestIdx])}</b> (${pct(a.conn_hr[bestIdx], 1)})</p>` : ""}</div>
       </section>
-      <section><h2>Three years on time</h2><div id="trend"></div></section>
-      <section><h2>Why flights here run late</h2><div class="causes" id="causes"></div></section>
-      <section><h2>Weather year</h2><div class="wxyear" id="wxyear"></div></section>
-      <section><h2>Airlines</h2><ol class="airlines" id="carriers"></ol></section>`;
+      <section data-jump="Trend"><h2>Three years on time</h2><div id="trend"></div></section>
+      <section data-jump="Causes"><h2>Why flights here run late</h2><div class="causes" id="causes"></div></section>
+      <section data-jump="Weather"><h2>Weather year</h2><div class="wxyear" id="wxyear"></div></section>
+      <section data-jump="Airlines"><h2>Airlines</h2><ol class="airlines" id="carriers"></ol></section>`;
     delayClock($("#clock"), a.hour, { size: 300 });
     if (a.conn_hr) {
       connHour($("#connhr"), hours, a.conn_hr);
@@ -129,15 +130,16 @@ if (!a) {
     const steps = [["plane", "off the plane", [3, 9, 20]], a.pp && ["passport", "passport check", a.pp], a.xsec && a.xsec !== "none" && ["shield", a.xsec === "all" ? "transfer security" : "security*", [6, 12, 30]],
       ["walk", "to the gate", walkR], a.term && ["terminal", "terminal change", a.term], a.precl && ["passport", "US preclearance", [15, 30, 60]], ["door", "boarding closes", [12, 16, 22]]].filter(Boolean);
     const late = a.ot_m ? a.ot_m.map((v) => (v == null ? null : Math.round((1 - v) * 100))) : null;
-    body.innerHTML = (late ? `<section><h2>Late arrivals by month</h2><div class="mbar-wide" id="latem"></div>
+    body.innerHTML = (late ? `<section data-jump="Delays"><h2>Late arrivals by month</h2><div class="mbar-wide" id="latem"></div>
       <p class="hint">${a.src === "euro" ? "Estimated from EUROCONTROL departure-delay data." : a.src === "ukcaa" ? "Measured: every scheduled arrival, UK CAA." : a.src === "anac" ? "Measured: every scheduled arrival, ANAC Brazil. Cancelled flights count as late." : "Published yearly level, shaped by this airport's own monthly EUROCONTROL data."}</p></section>` : "")
-      + `<section><h2>Connecting here</h2><ol class="flow">${steps.map(([ic, l, r], i) =>
+      + `<section data-jump="Connecting"><h2>Connecting here</h2><ol class="flow">${steps.map(([ic, l, r], i) =>
       `<li>${icon(ic)}<span class="flow-v">${r ? r[1] : "–"}<small> min</small></span><span class="flow-l">${l}</span>${r ? `<span class="flow-r">${r[0]}–${r[2]}</span>` : ""}</li>`).join("")}</ol>
       ${a.xsec === "intl" ? `<p class="hint">* only when arriving from outside Schengen</p>` : ""}
       ${a.note ? `<p class="note">${icon("layers")} ${esc(a.note)}</p>` : ""}
       ${a.curated === false ? `<p class="hint">Typical times: this airport's transfer rules haven't been written up yet.</p>` : ""}</section>`;
     if (late) monthBars($("#latem"), late, { markLow: true, fmt: (v) => `${v}% more than 15 min late`, label: (v) => `${v}%` });
   }
+  jumpBar($("#jump"));
   if (live?.metar || live?.taf) body.insertAdjacentHTML("beforeend", `<details class="rawwx"><summary>Raw METAR and TAF</summary><div class="raw">${esc(live.metar || "")}\n\n${esc(live.taf || "")}</div></details>`);
 }
 
@@ -150,7 +152,7 @@ function gradeCards() {
     ? `<b>${t.min} min</b> is the published minimum for an international connection (${link(t.url, t.by)}). ${esc(t.note || "")}`
     : `<b>${pct(t.miss, 1)}</b> miss a 1 h domestic connection. Arriving from abroad adds customs and bag re-check.`;
   const feel = g?.c ? `How passengers rated the experience, facilities and comfort (${link(GR.comfort_src.url, GR.comfort_src.name)}).` : "Not graded: not in the passenger survey.";
-  return `<section class="grades" aria-label="Airport grades">
+  return `<section class="grades" data-jump="Grades" aria-label="Airport grades">
     <div class="gcard">${grade(t?.g, "Transfer")}<div><h2>Transfer</h2><p>${how}</p></div></div>
     <div class="gcard">${grade(g?.c, "Comfort")}<div><h2>Comfort</h2><p>${feel}</p></div></div></section>`;
 }

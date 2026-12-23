@@ -65,7 +65,7 @@ site's international data without raw/models.
 Flight times: `export_flight_times.py fetch <work>` (compiles `adsb_events.cpp`, needs zlib) then
 `build <work> --web ../web` -> `web/data/times/<IATA>.json` (`{number: {"LHR-SEA": [dep, arr, weekdays,
 days seen, 1 if "probably"]}}`, local minutes, estimated). `taxi_out.json` = BTS median taxi-out. `test_lookup.mjs` checks it.
-`test_booking.mjs` tests `web/js/booking.js` (paste parser).
+`test_booking.mjs` tests `web/js/booking.js` (paste parser); `test_trips.mjs` tests `web/js/trips.js` (saved trips and links).
 Other: `common.py` (time zones, holidays, aggregates), `experiments.py` (rolling-origin experiments
 -> `docs/rolling_experiments.json`), `build_map.mjs` (one-off: `web/data/world.json`),
 `intl_data.json` (hand-curated: 125 international hubs, carriers, Schengen, US CBP/preclearance rules,
@@ -130,7 +130,7 @@ BTS refuses connections from cloud servers, so downloads run on Alvin's computer
 - Maps run edge to edge behind the headline: `WorldMap({fill: true})` takes its height from CSS, `view(box, animate, inset)` keeps the route clear
   of text, `placeLabels()` keeps labels off the route lines. Charts are grey with one coloured bar (magenta worst, blue best).
 - Clock times go through `clockTime()` (the device's own 12 h or 24 h). Section headings have no icons; board titles do.
-- The header is static HTML in all three pages (change all three). Tapping an airport code grows it into the airport page's headline
+- The header is static HTML in all four pages (change all four). Tapping an airport code grows it into the airport page's headline
   through cross-page view transitions; `airport.html` writes the code before any data loads so that works.
 - Visual style (verified in `style.css`/`ui.js`): paper grey, ink, one sign yellow (`--sign`);
   blue = better than average, magenta = worse; Barlow Condensed + Atkinson Hyperlegible; icons and
@@ -154,6 +154,11 @@ BTS refuses connections from cloud servers, so downloads run on Alvin's computer
 - First visit (2026-12-22, Alvin chose this over a popup): `welcome()` in `app.js` shows "New here? See a real trip" above the form for the first hour
   after a browser's first visit, until used, closed or a trip is checked (localStorage `layover-risk-welcome`). It runs the example with three
   labels (`addTips()`, class `.guide`; `.tip` is the map tooltip) and ends on "Now try yours".
+- Easier navigation (2026-12-23, ideas picked by Alvin): `js/trips.js` turns a trip into short text, used for the form kept in the tab (sessionStorage
+  `layover-risk-draft`, so Back and reload keep the trip and its result), three recent trips (localStorage `layover-risk-trips`, dropped the day after they
+  end, never the example) and links (`#trip=…`, after the # so it isn't sent to the server; never includes the "You" choices). `engine.laterOnDay()` finds
+  the airline's later flights and `score(conn, {quick: true})` their odds; tapping one swaps it in (`swapFlight`). `jumpBar()` in `ui.js` builds the section bar
+  from `data-jump`. Menu has words on phones. Not picked: starred airports.
 - No API keys and nothing paid. Alvin ruled out paid lookups on 2026-12-21 (from chats).
 
 - UI refresh (2026-12-22, ideas picked by Alvin): tickets, folding form, timeline, full-width maps, reveal, page transitions, share card,

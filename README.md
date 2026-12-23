@@ -58,6 +58,7 @@ commands, current status, next steps).
 | `pipeline/refresh_intl.py` | Puts new international punctuality on the site without a full rebuild |
 | `pipeline/adsb_events.cpp`, `export_flight_times.py` | Usual flight times worldwide from tracked flights (adsb.lol) -> `web/data/times/` |
 | `pipeline/test_lookup.mjs` | Checks that flight numbers fill in routes and times |
+| `pipeline/test_trips.mjs` | Checks saved trips and trip links (`web/js/trips.js`) |
 | `pipeline/test_booking.mjs` | Checks the "paste from your booking" parser (`web/js/booking.js`) |
 | `web/` | The static site (no build step) |
 | `scripts/download_bts.sh` / `.ps1` | Run locally: download BTS months, upload them, start the update |
