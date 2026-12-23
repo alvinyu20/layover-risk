@@ -30,6 +30,8 @@ const pct = (p) => (p < 0.01 ? "<1" : p > 0.99 ? ">99" : p < 0.1 ? (p * 100).toF
 const band = (p) => (p < 0.05 ? "Low risk" : p < 0.12 ? "Moderate risk" : p < 0.25 ? "High risk" : "Very high risk");
 /** 0.058 -> "About 1 in 17 people" */
 const people = (p) => (p < 0.01 ? "Fewer than 1 in 100 people" : p < 0.28 ? `About 1 in ${Math.round(1 / p)} people` : p < 0.95 ? `About ${Math.round(p * 10)} in 10 people` : "Nearly everyone");
+/** Words for screen readers only. */
+const sr = (t) => ` <span class="sr">${t} </span>`;
 const parseCode = (s) => { const m = /^\s*([A-Za-z0-9]{2})\s*(\d{1,4})\s*$/.exec(s || ""); return m ? { carrier: m[1].toUpperCase(), number: String(+m[2]) } : null; };
 
 // ------------------------------------------------------------------ option controls
@@ -49,6 +51,7 @@ function buildSegs(li) {
   const id = ++uid;
   for (const seg of $$(".seg", li)) {
     const name = seg.dataset.name;
+    seg.setAttribute("role", "radiogroup"); seg.setAttribute("aria-label", seg.dataset.label);
     seg.innerHTML = `<span class="seg-l">${icon(SEG_ICON[name])}${seg.dataset.label}</span><span class="seg-o">${SEGS[name].map(([v, l], i) =>
       `<label><input type="radio" name="${name}-${id}" value="${v}" ${i === 0 ? "checked" : ""}><span>${l}</span></label>`).join("")}</span>`;
   }
@@ -85,10 +88,9 @@ function fold(li, on) {
 function drawTicket(li) {
   const p = parseCode(val(li, "code")), r = tryResolve(li), dep = clockTime(val(li, "dep")), arr = clockTime(val(li, "arr")), day = dayName(val(li, "date"));
   const plus = $(".plus", li).hidden ? "" : $(".plus", li).textContent, t = $(".ticket", li);
-  t.setAttribute("aria-label", `${p.carrier} ${p.number}, ${r.origin} to ${r.dest}, ${day}, ${dep} to ${arr} ${plus}. Edit this flight`);
   t.innerHTML = `<span class="tk-top"><b>${p.carrier} ${p.number}</b><span>${day}</span>${icon("edit")}</span>
-    <span class="tk-apt">${esc(r.origin)}</span><span class="rt-line">${icon("plane")}</span><span class="tk-apt end">${esc(r.dest)}</span>
-    <span class="tk-time">${dep}</span><span class="tk-dur">${fmtDur(r.block)}</span><span class="tk-time end">${arr}${plus ? `<small>${plus}</small>` : ""}</span>`;
+    <span class="tk-apt">${esc(r.origin)}</span><span class="rt-line">${icon("plane")}${sr("to")}</span><span class="tk-apt end">${esc(r.dest)}</span>
+    <span class="tk-time">${sr("departs")}${dep}</span><span class="tk-dur">${fmtDur(r.block)}</span><span class="tk-time end">${sr("arrives")}${arr}${plus ? `<small>${plus}</small>` : ""}</span>${sr("Edit this flight")}`;
 }
 
 // Fold once the traveller has left the card. Never mid-press: the card shrinks, and the button under the finger would move.
@@ -125,7 +127,7 @@ function addLeg(values = {}, { focus = false } = {}) {
   if (!values.date && prev) $("[name=date]", li).value = nextDate(prev);
   if (values.confirmed) li.dataset.confirmed = "1";
 
-  $(".remove", li).addEventListener("click", () => { const nx = li.nextElementSibling; li.remove(); refresh(); nx && $("[name=code]", nx).value && lookupLeg(nx); });
+  $(".remove", li).addEventListener("click", () => { const nx = li.nextElementSibling; li.remove(); refresh(); $("#add-leg").focus({ preventScroll: true }); nx && $("[name=code]", nx).value && lookupLeg(nx); });
   const code = $("[name=code]", li);
   let t;
   code.addEventListener("input", () => {
@@ -207,7 +209,7 @@ function refresh() {
   const legs = legsEl();
   legs.forEach((li, i) => {
     const from = originOf(li);
-    $(".apt-from", li).textContent = from || "From";
+    $(".apt-from", li).textContent = from || "–";
     $(".apt-from", li).classList.toggle("is-empty", !from);
     $(".remove", li).hidden = legs.length <= 2;
     const r = tryResolve(li);
@@ -236,6 +238,8 @@ function refresh() {
 
 function setStatus(li, html, cls = "") {
   const el = $(".leg-status", li);
+  // a button in here that was just pressed is about to go: carry on from the ticket, or from the button that checks the trip
+  if (el.contains(document.activeElement)) setTimeout(() => { if (document.activeElement === document.body) ($(".ticket:not([hidden])", li) || $("#go")).focus({ preventScroll: true }); }, 240);
   el.className = "leg-status" + (cls ? " " + cls : "");
   el.innerHTML = html;
   if (cls === "ask" || cls === "warn") fold(li, false);
@@ -338,21 +342,33 @@ function showFound(li, c, how, res) {
   ok?.addEventListener("click", () => { li.dataset.confirmed = "1"; setStatus(li, `${icon("check")}<span>Times confirmed.</span>`, "ok"); });
 }
 
+/** Stop with a message about one field; run() then points to that field. */
+function fail(field, msg) { throw Object.assign(new Error(msg), { field }); }
+function markField(field) {
+  for (const f of $$("#trip [aria-invalid]")) { f.removeAttribute("aria-invalid"); f.removeAttribute("aria-describedby"); }
+  if (!field) return;
+  const li = field.closest(".leg");
+  if (li) fold(li, false);
+  field.setAttribute("aria-invalid", "true"); field.setAttribute("aria-describedby", "form-error");
+  field.addEventListener("input", () => markField(null), { once: true });
+  field.focus();
+}
+
 function readTrip() {
   const start = startCode();
-  if (!start) { $("[name=start]").focus(); throw new Error("Add the airport you're starting from."); }
+  if (!start) fail($("[name=start]"), "Add the airport you're starting from.");
   const legs = legsEl().map((li, i) => {
     const p = parseCode(val(li, "code"));
     const leg = { li, ...(p || { carrier: null, number: null }), date: val(li, "date"), origin: originOf(li), dest: val(li, "dest").toUpperCase(),
       dep: val(li, "dep"), arr: val(li, "arr"), unconfirmed: li.dataset.times === "schedule" && !li.dataset.confirmed,
       seat: segVal(li, "seat"), gates: segVal(li, "gates"), bags: segVal(li, "bags"), tickets: segVal(li, "tickets") };
     const n = `Flight ${i + 1}`;
-    if (!p) { $("[name=code]", li).focus(); throw new Error(`${n}: add the flight number, like UA 1234.`); }
-    if (!leg.date) { $("[name=date]", li).focus(); throw new Error(`${n}: add the date.`); }
-    if (!leg.dest) { $("[name=dest]", li).focus(); throw new Error(`${n}: add where it lands.`); }
-    if (!leg.dep || !leg.arr) { $(`[name=${leg.dep ? "arr" : "dep"}]`, li).focus(); throw new Error(`${n}: add the departure and arrival times from your booking.`); }
-    if (!engine.apt(leg.origin)?.tz) throw new Error(`${n}: we don't recognise the airport code ${leg.origin}.`);
-    if (!engine.apt(leg.dest)?.tz) throw new Error(`${n}: we don't recognise the airport code ${leg.dest}.`);
+    if (!p) fail($("[name=code]", li), `${n}: add the flight number, like UA 1234.`);
+    if (!leg.date) fail($("[name=date]", li), `${n}: add the date.`);
+    if (!leg.dest) fail($("[name=dest]", li), `${n}: add where it lands.`);
+    if (!leg.dep || !leg.arr) fail($(`[name=${leg.dep ? "arr" : "dep"}]`, li), `${n}: add the departure and arrival times from your booking.`);
+    if (!engine.apt(leg.origin)?.tz) fail(i ? $("[name=dest]", li.previousElementSibling) : $("[name=start]"), `${n}: we don't recognise the airport code ${leg.origin}.`);
+    if (!engine.apt(leg.dest)?.tz) fail($("[name=dest]", li), `${n}: we don't recognise the airport code ${leg.dest}.`);
     return leg;
   });
   const f = $("#trip");
@@ -362,7 +378,7 @@ function readTrip() {
 
 function resolveTimes(leg, i) {
   const r = tryResolve(leg.li);
-  if (r.block > 22 * 60) throw new Error(`Flight ${i + 1}: those times give a ${Math.round(r.block / 60)}-hour flight. Check the date and times.`);
+  if (r.block > 22 * 60) fail($("[name=dep]", leg.li), `Flight ${i + 1}: those times give a ${Math.round(r.block / 60)}-hour flight. Check the date and times.`);
   return { ...leg, ...r };
 }
 
@@ -371,6 +387,7 @@ function openPaste(open) {
   $("#paste").hidden = !open;
   $("#paste-open").setAttribute("aria-expanded", open);
   if (open) $("#paste-text").focus();
+  else if (document.activeElement === document.body || $("#paste").contains(document.activeElement)) $("#paste-open").focus({ preventScroll: true });
 }
 
 async function applyPaste() {
@@ -443,16 +460,18 @@ function setView(v) {
   keep();
   scrollTo({ top: 0, behavior: "instant" });
 }
+/** After a change of view, carry on from its heading rather than the top of the page. */
+const focusView = () => $(document.body.dataset.view === "result" ? "#results :is(.overall, h2)" : "#it-h")?.focus({ preventScroll: true });
 addEventListener("popstate", () => {
-  if (location.hash === "#result" && last) { setView("result"); drawHero(); }
-  else if (document.body.dataset.view === "result") { setView("form"); drawHero(); }
+  if (location.hash === "#result" && last) { setView("result"); drawHero(); focusView(); }
+  else if (document.body.dataset.view === "result") { setView("form"); drawHero(); focusView(); }
 });
 
 function drawTripbar({ R }) {
   const stops = [R[0].origin, ...R.map((x) => x.dest)], d0 = dayName(R[0].date), d1 = dayName(R[R.length - 1].date);
   $("#tripbar").innerHTML = `<div class="tb-trip"><b>${stops.map(esc).join(`<i>${icon("arrow")}</i>`)}</b><span>${d0}${d1 !== d0 ? ` – ${d1}` : ""}</span></div>
     <button type="button" id="share">${icon("share")}<span>Share</span></button><button type="button" id="edit">${icon("edit")}<span>Edit</span></button>`;
-  $("#edit").addEventListener("click", () => (location.hash === "#result" ? history.back() : (setView("form"), drawHero())));
+  $("#edit").addEventListener("click", () => (location.hash === "#result" ? history.back() : (setView("form"), drawHero(), focusView())));
   $("#tripbar").insertAdjacentHTML("beforeend", `<div class="share-menu" id="share-menu" hidden>
     <button type="button" id="share-link">${icon("route")}<span><b>Send a link</b><small>Opens this trip, with its flights and dates</small></span></button>
     <button type="button" id="share-pic">${icon("ticket")}<span><b>Send a picture</b><small>The route and the odds</small></span></button>
@@ -507,7 +526,7 @@ function flap(el, text) {
 async function run(e, { tour = false, still = false } = {}) {
   e?.preventDefault();
   const err = $("#form-error");
-  err.hidden = true;
+  err.hidden = true; markField(null);
   const btn = $("#go");
   btn.disabled = true; btn.textContent = "Checking…";
   try {
@@ -521,10 +540,10 @@ async function run(e, { tour = false, still = false } = {}) {
       const L = (O.depUTC - I.arrUTC) / 60000;
       if (L <= 0) {
         const arrDate = localDate(I.arrUTC, engine.apt(I.dest).tz);
-        throw new Error(arrDate !== I.date ? `Flight ${i + 1} lands on ${arrDate} local time, so flight ${i + 2}'s date is probably ${arrDate}.`
+        fail($("[name=date]", O.li), arrDate !== I.date ? `Flight ${i + 1} lands on ${arrDate} local time, so flight ${i + 2}'s date is probably ${arrDate}.`
           : `Flight ${i + 2} departs before flight ${i + 1} lands. Check the dates and times.`);
       }
-      if (L > 24 * 60) throw new Error(`The stop at ${I.dest} is over 24 hours, which isn't a connection.`);
+      if (L > 24 * 60) fail($("[name=date]", O.li), `The stop at ${I.dest} is over 24 hours, which isn't a connection.`);
       const r = await engine.score({
         inbound: { carrier: I.carrier, number: I.number, origin: I.origin, dest: I.dest, depUTC: I.depUTC, arrUTC: I.arrUTC, block: I.block },
         outbound: { carrier: O.carrier, number: O.number, origin: O.origin, dest: O.dest, depUTC: O.depUTC, block: O.block },
@@ -541,12 +560,14 @@ async function run(e, { tour = false, still = false } = {}) {
     if (location.hash !== "#result") history.pushState(null, "", "#result");      // Back returns to the form
     setView("result");
     drawHero(900);
+    if (!still) focusView();
     if (!still) $$("#results .pct").forEach((el) => flap(el, el.dataset.v));
     return true;
   } catch (ex) {
     err.textContent = ex.message; err.hidden = false;
     console.error(ex);
     if (document.body.dataset.view === "result") { if (location.hash === "#result") history.replaceState(null, "", location.pathname + location.search); setView("form"); }
+    if (ex.field) markField(ex.field); else btn.disabled = false, btn.focus({ preventScroll: true });
     err.scrollIntoView({ block: "nearest" });
   } finally {
     btn.disabled = false; btn.textContent = "Check my connections";
@@ -615,7 +636,7 @@ function addTips() {
   $(".conn-side", el).insertAdjacentHTML("beforeend", `<button type="button" class="primary" id="try-yours">Now try yours</button>`);
   $("#try-yours").addEventListener("click", () => {
     clearForm();
-    if (location.hash === "#result") history.back(); else { setView("form"); drawHero(); }
+    if (location.hash === "#result") history.back(); else { setView("form"); drawHero(); focusView(); }
   });
 }
 
@@ -625,7 +646,7 @@ function render(results) {
   root.innerHTML = "";
   if (results.length > 1) {
     const all = results.reduce((a, x) => a * (1 - x.r.pMiss), 1);
-    root.insertAdjacentHTML("beforeend", `<div class="overall">${icon("check")}<b>${pct(all)}%</b><span>chance you make every connection</span></div>`);
+    root.insertAdjacentHTML("beforeend", `<p class="overall" tabindex="-1">${icon("check")}<b>${pct(all)}%</b> <span>chance you make every connection</span></p>`);
   }
   for (const { I, O, r, later } of results) {
     const el = renderConn(I, O, r, later);
@@ -714,7 +735,7 @@ function renderConn(I, O, r, later) {
   el.innerHTML = `
     <div class="conn-main">
       <div class="sign" role="group" aria-label="Risk of missing ${esc(O.carrier + O.number)} at ${esc(hub)}">
-        <div class="apt"><a href="airport.html?code=${esc(hub)}">${esc(hub)}</a> <span>${esc(A.city || A.name || "")}</span></div>
+        <h2 class="apt" tabindex="-1"><a href="airport.html?code=${esc(hub)}">${esc(hub)}</a> <span>${esc(A.city || A.name || "")}</span>${sr(`${esc(pct(r.pMiss))}% chance of missing your next flight`)}</h2>
         <div class="pct" data-v="${esc(pct(r.pMiss))}">${esc(pct(r.pMiss))}<small>%</small></div>
         <div class="what"><b>${band(r.pMiss)}</b>${people(r.pMiss)} would miss ${esc(O.carrier)} ${esc(O.number)} to ${esc(O.dest)}</div>
         ${hubGrades(hub)}
@@ -793,7 +814,7 @@ function laterBlock(O, r, later) {
   const title = `<h3>Later flights to ${esc(O.dest)}</h3>`;
   if (later.length) return `<div class="block later">${title}${undo}<ul>${later.map((x) => {
     const inner = `<b>${clockTime(x.dep)}</b><span>${esc(O.carrier)} ${esc(x.number)}<small>${x.late ? "too late for your next flight" : `${fmtDur(x.L)} layover`}</small></span><b class="lp">${pct(x.p)}%</b>`;
-    return `<li>${x.late || !x.arr ? `<div class="lrow">${inner}</div>` : `<button type="button" class="lrow" data-n="${esc(x.number)}" aria-label="Check ${esc(O.carrier)} ${esc(x.number)} at ${clockTime(x.dep)} instead: ${pct(x.p)}% chance of missing it">${inner}${icon("arrow")}</button>`}</li>`;
+    return `<li>${x.late || !x.arr ? `<div class="lrow">${inner}</div>` : `<button type="button" class="lrow" data-n="${esc(x.number)}">${inner}${icon("arrow")}${sr("chance of missing it. Check this flight instead")}</button>`}</li>`;
   }).join("")}</ul><p class="caption">Your odds of missing each one.${later.some((x) => !x.late && x.arr) ? " Tap to check it instead." : ""}${later.more ? ` ${later.more} more after these.` : ""}</p></div>`;
   if (r.next?.count) return `<div class="block later">${title}${undo}<div class="board-times">${r.next.times.slice(0, 6).map((t) => `<span>${icon("plane")}${clockTime(t)}</span>`).join("")}${r.next.count > 6 ? `<span>+${r.next.count - 6}</span>` : ""}</div></div>`;
   return undo ? `<div class="block later">${undo}</div>` : "";
@@ -833,7 +854,7 @@ function knownTimes(li, est) {
   $(".ok", li)?.addEventListener("click", () => { li.dataset.confirmed = "1"; setStatus(li, `${icon("check")}<span>Times confirmed.</span>`, "ok"); keep(); });
 }
 
-function svg(w, h, body) { return `<svg viewBox="0 0 ${w} ${h}" role="img">${body}</svg>`; }
+function svg(w, h, label, body) { return `<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(label)}">${body}</svg>`; }
 const chartW = (host) => Math.round(Math.max(300, Math.min(900, host.clientWidth || 640)));
 
 function drawRibbon(host, r) {
@@ -853,7 +874,7 @@ function drawRibbon(host, r) {
   for (let v = 0; v <= xMax; v += xs) ticksX.push(`<text x="${x(v)}" y="${H - m.b + 16}" text-anchor="middle" class="axislbl">${v}</text>`);
   const yt = []; for (let v = 0; v <= yMax + 1e-9; v += step) yt.push(v);
   const ticksY = yt.map((v) => `<text x="${m.l - 6}" y="${y(v) + 4}" text-anchor="end" class="axislbl">${Math.round(v * 100)}%</text><line x1="${m.l}" x2="${W - m.r}" y1="${y(v)}" y2="${y(v)}" class="grid"/>`);
-  host.innerHTML = svg(W, H, `
+  host.innerHTML = svg(W, H, `Chance of missing the flight by minutes you need. You'd usually need ${Math.round(lo)} to ${Math.round(hi)} minutes, and you have ${Math.round(r.L)}. ${pts.filter((p) => p[0] % 30 === 0).map((p) => `${p[0]} minutes, ${pct(p[1])}%`).join("; ")}.`, `
     ${ticksY.join("")}${ticksX.join("")}<text x="${(m.l + W - m.r) / 2}" y="${H - 2}" text-anchor="middle" class="axislbl">minutes you need, gate to closing door</text>
     <rect x="${x(lo)}" y="${m.t}" width="${Math.max(2, x(hi) - x(lo))}" height="${H - m.t - m.b}" fill="${C.route}" opacity="0.14"/>
     <path d="${area}" fill="${C.quiet}" opacity="0.25"/><path d="${line}" fill="none" stroke="${C.ink}" stroke-width="2.5"/>
@@ -875,7 +896,7 @@ function drawCurve(host, r) {
   const ticks = (W < 460 ? [30, 60, 120, 180, 240, 300] : [30, 60, 90, 120, 180, 240, 300]).map((v) => `<text x="${x(v)}" y="${H - m.b + 16}" text-anchor="middle" class="axislbl">${v < 60 ? v + "m" : v / 60 + "h"}</text>`).join("");
   const yv = []; for (let v = 0; v <= yMax + 1e-9; v += step) yv.push(v);
   const ty = yv.map((v) => `<text x="${m.l - 6}" y="${y(v) + 4}" text-anchor="end" class="axislbl">${Math.round(v * 100)}%</text><line x1="${m.l}" x2="${W - m.r}" y1="${y(v)}" y2="${y(v)}" class="grid"/>`).join("");
-  host.innerHTML = svg(W, H, `${ty}${ticks}<path d="${line}" fill="none" stroke="${C.ink}" stroke-width="2"/>
+  host.innerHTML = svg(W, H, `Chance of missing the flight by layover length. Yours is ${fmtDur(r.L)}, ${pct(r.pMiss)}%. ${[30, 60, 90, 120, 180, 240, 300].map((v) => [v, pts.find((p) => p[0] === v)]).filter((q) => q[1]).map(([v, p]) => `${fmtDur(v)}, ${pct(p[1])}%`).join("; ")}.`, `${ty}${ticks}<path d="${line}" fill="none" stroke="${C.ink}" stroke-width="2"/>
     <circle cx="${x(cur)}" cy="${y(r.pMiss)}" r="6" fill="${C.sign}" stroke="${C.ink}" stroke-width="2"/>`);
 }
 
@@ -884,6 +905,7 @@ addEventListener("resize", () => { clearTimeout(resizeT); resizeT = setTimeout((
 
 // ------------------------------------------------------------------ boot
 async function boot() {
+  history.scrollRestoration = "manual";      // the form always opens at its top, and restore() puts a result back where it was
   const link = tripFromHash(location.hash), draft = link ? null : loadDraft();
   const again = !link && draft?.shown && location.hash === "#result";
   if (location.hash && !again) history.replaceState(null, "", location.pathname + location.search);
@@ -899,8 +921,8 @@ async function boot() {
   start.addEventListener("change", refresh);
   $("#add-leg").addEventListener("click", () => addLeg({}, { focus: true }));
   $("#trip").addEventListener("submit", run);
-  $("#example").addEventListener("click", loadExample);
-  $("#clear").addEventListener("click", () => { clearForm(); drawRecent(); if (matchMedia("(hover: hover)").matches) $("[name=start]").focus({ preventScroll: true }); scrollTo({ top: 0, behavior: "instant" }); });
+  $("#example").addEventListener("click", () => loadExample().then(() => $("#go").focus({ preventScroll: true })));
+  $("#clear").addEventListener("click", () => { clearForm(); drawRecent(); $(matchMedia("(hover: hover)").matches ? "[name=start]" : "#it-h").focus({ preventScroll: true }); scrollTo({ top: 0, behavior: "instant" }); });
   $("#you").addEventListener("change", keep);
   $("#legs").addEventListener("input", (e) => { if (e.target.closest(".leg-edit")) isExample = false; });      // changed, so it's theirs now
   $("#paste-open").addEventListener("click", () => openPaste($("#paste").hidden));
@@ -1004,7 +1026,7 @@ function drawRecent() {
   box.hidden = !list.length;
   box.innerHTML = list.length ? `<h2>Recent trips</h2><ul>${list.map(({ trip }, i) => `<li><button type="button" class="rt" data-i="${i}"><b>${[trip.start, ...trip.legs.map((l) => l.dest)].map(esc).join(`<i>${icon("arrow")}</i>`)}</b><span>${dayName(trip.legs[0].date)}<small>${trip.legs.map((l) => `${l.carrier} ${l.number}`).map(esc).join(", ")}</small></span></button><button type="button" class="icon-btn rx" data-i="${i}" aria-label="Forget this trip">${icon("close")}</button></li>`).join("")}</ul>` : "";
   for (const b of $$(".rt", box)) b.addEventListener("click", () => openTrip(list[b.dataset.i].trip, list[b.dataset.i].who));
-  for (const b of $$(".rx", box)) b.addEventListener("click", () => { forgetTrip(list[b.dataset.i].trip, today()); drawRecent(); });
+  for (const b of $$(".rx", box)) b.addEventListener("click", () => { forgetTrip(list[b.dataset.i].trip, today()); drawRecent(); ($(".rt", box) || $("#it-h")).focus({ preventScroll: true }); });
 }
 
 async function loadExample() {

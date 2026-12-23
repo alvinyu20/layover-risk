@@ -66,6 +66,18 @@ def wait(expr, what, secs=40):
     check(False, what)
 
 
+def named(what):
+    """Every chart, field and button can be read out, headings don't skip a level, and nothing inside a picture takes the keyboard."""
+    bad = js("""const seen = e => e.getClientRects().length, out = [];
+      for (const e of document.querySelectorAll('[role=img], [role=radiogroup]')) if (seen(e) && !e.closest('[aria-hidden=true]') && !(e.getAttribute('aria-label') || '').trim()) out.push('no words: ' + (e.className.baseVal ?? e.className));
+      for (const e of document.querySelectorAll('input, textarea')) if (seen(e) && !e.labels.length && !e.getAttribute('aria-label')) out.push('no label: ' + e.name);
+      for (const e of document.querySelectorAll('[role=img] [tabindex]')) out.push('focus inside a picture');
+      let last = 0; for (const h of document.querySelectorAll('h1,h2,h3,h4')) { if (!seen(h)) continue; const n = +h.tagName[1]; if (n > last + 1) out.push('heading jumps to ' + h.tagName + ' ' + h.textContent.slice(0, 20)); last = n; }
+      if (!document.querySelector('.skip')) out.push('no skip link');
+      return [...new Set(out)].slice(0, 8)""")
+    check(not bad, f"{what}: can be used without seeing it {bad or ''}")
+
+
 def fits(page):
     # nothing wider than the screen, no text cut off or lying over other text
     w = js("return [document.documentElement.scrollWidth, document.documentElement.clientWidth]")
@@ -138,6 +150,7 @@ wait("document.querySelector('#example')", "index: form drawn")
 wait("document.querySelector('#hero-map .labels text')", "index: map drawn")
 time.sleep(1)
 fits("index form")
+named("index form")
 shot("index_form")
 # the first visit's offer: a labelled example, then a blank form, and never again
 check(js("return document.querySelector('#new-here').offsetParent !== null"), "a first visit offers an example")
@@ -217,6 +230,7 @@ check(got == want, f"tapping one gives the same flight and odds {want} {got}")
 press(d.find_element(By.CSS_SELECTOR, ".swap-back"))
 time.sleep(2.5)
 check(js("return !document.querySelector('.swap-back')"), "and back to the first flight")
+check(js("return document.activeElement.matches('#results h2')"), "the keyboard carries on from the result")
 check(js("return / in \\d+ people would miss/.test(document.querySelector('.what').textContent)"), "the odds are in plain words too")
 # sharing
 press(d.find_element(By.CSS_SELECTOR, "#share"))
@@ -262,11 +276,13 @@ fits("index recent trips")
 shot("index_recent")
 press(d.find_element(By.CSS_SELECTOR, ".rt"))
 wait("location.hash === '#result' && document.body.dataset.view === 'result'", "one tap checks it again")
+named("result")
 nav = js("return [...document.querySelectorAll('.nav nav a')].map(a => [a.innerText.trim(), a.getBoundingClientRect().right <= innerWidth])")
 check(len(nav) == 3 and all(t and ok for t, ok in nav), f"the menu has words {[t for t, _ in nav]}")
 d.get(base + "/record.html")
 wait("document.querySelectorAll('.rec-rows li').length >= 5", "track record: chart drawn")
 fits("track record")
+named("track record")
 shot("record")
 d.get(base + "/index.html")
 wait("document.querySelector('#example')", "index: back on the form")

@@ -4,8 +4,9 @@
   --sign: #FFC20E;
   --miss: #B4236C;
   --route: #1F5FA8;
-  --mute: #5F6B79;
+  --mute: #566270;
   --rule: #C9D0D7;
+  --field: #7A8592;       /* edges of anything you fill in: 3:1 or better on white and on paper */
   --white: #FFFFFF;
   --sans: "Atkinson Hyperlegible", system-ui, sans-serif;
   --cond: "Barlow Condensed", "Arial Narrow", sans-serif;
@@ -78,9 +79,10 @@ h3 { font-size: 1.02rem; margin: 0 0 var(--s2); }
 label { display: flex; flex-direction: column; gap: 0.2rem; font-size: 0.82rem; color: var(--mute); }
 input, textarea {
   font: inherit; font-size: 1rem; color: var(--ink); background: var(--white);
-  border: 1.5px solid var(--rule); border-radius: 4px; padding: 0.45rem 0.6rem; min-height: 2.75rem; width: 100%;
+  border: 1.5px solid var(--field); border-radius: 4px; padding: 0.45rem 0.6rem; min-height: 2.75rem; width: 100%;
 }
-input:hover, textarea:hover { border-color: #9AA5B1; }
+input:hover, textarea:hover { border-color: var(--ink); }
+input[aria-invalid=true] { border-color: var(--miss) !important; box-shadow: 0 0 0 1px var(--miss); }
 /* iOS Safari: date/time fields ignore their width and collapse when empty unless appearance is reset */
 input[type=date], input[type=time] { -webkit-appearance: none; appearance: none; display: block; min-width: 0; min-height: 2.75rem; line-height: 1.6; }
 input::-webkit-date-and-time-value { text-align: left; min-height: 1.6em; }
@@ -91,7 +93,7 @@ input::-webkit-date-and-time-value { text-align: left; min-height: 1.6em; }
   position: absolute; left: 0.7rem; bottom: 0; line-height: 2.75rem; color: var(--mute); pointer-events: none;
   font-family: var(--cond); font-weight: 500; font-size: 1.15rem; letter-spacing: 0.03em;
 }
-.f-date:not(.has-value)::after { content: "Date"; }
+.f-date:not(.has-value)::after { content: "Choose"; }
 .f-dep:not(.has-value)::after, .f-arr:not(.has-value)::after { content: "--:--"; }
 .f-date:not(.has-value) input:not(:focus), .f-dep:not(.has-value) input:not(:focus), .f-arr:not(.has-value) input:not(:focus) { color: transparent; }
 .f-date:focus-within::after, .f-dep:focus-within::after, .f-arr:focus-within::after { display: none; }
@@ -145,10 +147,10 @@ input[name=dest]::placeholder { letter-spacing: 0.02em; font-size: 1.1rem; text-
 .tk-dur { white-space: nowrap; text-align: center; align-self: center; font-size: 0.86rem; color: var(--mute); }
 .end { text-align: right; }
 
-.leg-head { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 10.5rem) auto; gap: var(--s2); align-items: center; }
-input[name=code] { font-family: var(--cond); font-weight: 700; font-size: 1.55rem; letter-spacing: 0.04em; text-transform: uppercase; min-height: 3rem; padding: 0.15rem 0.7rem; border-color: transparent; background: var(--paper); }
-input[name=code]:hover { border-color: var(--rule); }
-.f-date input { background: var(--paper); border-color: transparent; }
+.leg-head { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 10.5rem) auto; gap: var(--s2); align-items: end; }
+input[name=code] { font-family: var(--cond); font-weight: 700; font-size: 1.55rem; letter-spacing: 0.04em; text-transform: uppercase; min-height: 3rem; padding: 0.15rem 0.7rem; background: var(--paper); }
+.f-date input { background: var(--paper); min-height: 3rem; }
+.f-date:not(.has-value)::after { line-height: 3rem; }
 .icon-btn { width: 2.75rem; height: 2.75rem; display: grid; place-items: center; border-radius: 50%; background: none; border: 1.5px solid transparent; color: var(--mute); }
 .icon-btn:hover { color: var(--ink); border-color: var(--rule); }
 .icon-btn .ic { width: 1.25rem; height: 1.25rem; }
@@ -158,7 +160,8 @@ input[name=code]:hover { border-color: var(--rule); }
 .leg-route .rt-line { grid-column: 2 / 4; }
 .leg-route .f-dep { grid-column: 1 / 3; grid-row: 2; }
 .leg-route .f-arr { grid-column: 3 / 5; grid-row: 2; }
-.apt-from { font-family: var(--cond); font-weight: 700; font-size: 1.45rem; letter-spacing: 0.06em; text-align: center; line-height: 2.75rem; }
+.f-from { display: grid; gap: 0.2rem; font-size: 0.82rem; color: var(--mute); }
+.apt-from { color: var(--ink); font-family: var(--cond); font-weight: 700; font-size: 1.45rem; letter-spacing: 0.06em; text-align: center; line-height: 2.75rem; }
 .apt-from.is-empty { color: var(--mute); font-weight: 500; font-size: 1.1rem; letter-spacing: 0.02em; }
 .rt-line { display: flex; align-items: center; height: 2.75rem; color: var(--ink); }
 .rt-line::before { content: ""; flex: 1; border-top: 2px dotted var(--mute); margin-right: 4px; }
@@ -206,8 +209,8 @@ input[name=code]:hover { border-color: var(--rule); }
 .seg-o { display: flex; flex-wrap: wrap; gap: 0.3rem; }
 .seg-o label { display: block; }
 .seg-o input { position: absolute; opacity: 0; width: 1px; height: 1px; min-height: 0; }
-.seg-o span { display: block; padding: 0.22rem 0.65rem; border-radius: 999px; border: 1.5px solid var(--rule); color: var(--ink); font-size: 0.86rem; cursor: pointer; background: var(--paper); }
-.seg-o label:hover span { border-color: #9AA5B1; }
+.seg-o span { display: block; padding: 0.22rem 0.65rem; border-radius: 999px; border: 1.5px solid var(--field); color: var(--ink); font-size: 0.86rem; cursor: pointer; background: var(--paper); }
+.seg-o label:hover span { border-color: var(--ink); }
 .seg-o input:checked + span { background: var(--ink); color: var(--white); border-color: var(--ink); }
 .seg-o input:focus-visible + span { outline: 3px solid var(--route); outline-offset: 2px; }
 
@@ -222,10 +225,10 @@ input[name=code]:hover { border-color: var(--rule); }
 .traveller { border: none; padding: 0; margin: 0 0 0 var(--s6); }
 .traveller legend { font-family: var(--cond); font-weight: 600; font-size: 1.2rem; margin-bottom: var(--s2); padding: 0; }
 .chips { display: flex; flex-wrap: wrap; gap: var(--s2); }
-.chip { flex-direction: row; align-items: center; gap: 0.4rem; position: relative; padding: 0.35rem 0.8rem 0.35rem 0.6rem; border-radius: 999px; border: 1.5px solid var(--rule); color: var(--ink); font-size: 0.9rem; cursor: pointer; background: var(--white); }
+.chip { flex-direction: row; align-items: center; gap: 0.4rem; position: relative; padding: 0.35rem 0.8rem 0.35rem 0.6rem; border-radius: 999px; border: 1.5px solid var(--field); color: var(--ink); font-size: 0.9rem; cursor: pointer; background: var(--white); }
 .chip input { position: absolute; opacity: 0; width: 1px; height: 1px; min-height: 0; }
 .chip .ic { color: var(--mute); }
-.chip:hover { border-color: #9AA5B1; }
+.chip:hover { border-color: var(--ink); }
 .chip:has(input:checked) { background: var(--ink); color: var(--white); border-color: var(--ink); }
 .chip:has(input:checked) .ic { color: var(--white); }
 .chip:has(input:focus-visible) { outline: 3px solid var(--route); outline-offset: 2px; }
@@ -407,7 +410,7 @@ input[name=code]:hover { border-color: var(--rule); }
 .map .land { fill: var(--land, #DCE2E7); }
 .map .borders { fill: none; stroke: var(--paper); stroke-width: 0.5; vector-effect: non-scaling-stroke; }
 .map .dots circle { cursor: pointer; transition: r .15s; }
-.map .dots circle:hover, .map .dots circle:focus { stroke: var(--ink) !important; outline: none; }
+.map .dots circle:hover { stroke: var(--ink) !important; }
 .map .dots circle.off { opacity: 0.18; pointer-events: none; }
 .map .dots circle.here { fill: var(--sign) !important; stroke: var(--ink) !important; }
 .maplabel { font-family: var(--cond); font-weight: 700; fill: var(--ink); paint-order: stroke; stroke: var(--paper); stroke-linejoin: round; }
@@ -685,3 +688,9 @@ a.fact:hover .fact-code { text-decoration: underline; text-decoration-thickness:
 /* a long section bar fades at the edge while there is more to see */
 .jump.more { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 3.5rem), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 3.5rem), transparent); }
 .tag { font-size: 0.8rem; } .flow-r { font-size: 0.85rem; }
+
+/* keyboard and screen readers */
+.skip { position: absolute; left: var(--s4); top: -4rem; z-index: 60; padding: 0.7rem 1rem; background: var(--ink); color: var(--white); border-radius: 0 0 8px 8px; font-weight: 700; }
+.skip:focus { top: 0; }
+main:focus { outline: none; }
+.lrow, .ticket { position: relative; }

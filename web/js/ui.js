@@ -40,8 +40,8 @@ export function icon(name, cls = "") {
 }
 
 export const C = {
-  paper: "#EEF1F3", ink: "#1A2330", sign: "#FFC20E", miss: "#B4236C", route: "#1F5FA8", mute: "#5F6B79",
-  land: "#DCE2E7", rule: "#C9D0D7", quiet: "#8A95A2",   // quiet: every bar that isn't the point of the chart
+  paper: "#EEF1F3", ink: "#1A2330", sign: "#FFC20E", miss: "#B4236C", route: "#1F5FA8", mute: "#566270",
+  land: "#DCE2E7", rule: "#C9D0D7", quiet: "#7F8A96",   // quiet: every bar that isn't the point of the chart
 };
 // diverging: better than average (blue) <- neutral gray -> worse (magenta)
 const DIV = ["#1F5FA8", "#7FA3D1", "#9AA3AD", "#D488AE", "#B4236C"];
@@ -105,11 +105,14 @@ export function nav(active) {
   const el = document.createElement("header");
   el.className = "nav";
   el.innerHTML = `<a class="brand" href="index.html">${icon("plane", "brand-ic")}<span>Layover Risk</span></a>
-    <nav><a href="index.html" ${active === "check" ? 'aria-current="page"' : ""}>${icon("route")}<span>Check<span class="wide"> a connection</span></span></a>
+    <nav aria-label="Main"><a href="index.html" ${active === "check" ? 'aria-current="page"' : ""}>${icon("route")}<span>Check<span class="wide"> a connection</span></span></a>
     <a href="airports.html" ${active === "airports" ? 'aria-current="page"' : ""}>${icon("globe")}<span>Airports</span></a>
     <a href="record.html" ${active === "record" ? 'aria-current="page"' : ""}>${icon("trend")}<span>Track record</span></a></nav>`;
   document.body.prepend(el);
 }
+
+// Skip link. Without the address change: the airports page keeps its region there, and the front page its result.
+document.addEventListener("click", (e) => { if (e.target.closest?.(".skip")) { e.preventDefault(); $("main").focus(); } });
 
 /**
  * A bar of links to a long page's sections, kept in view while it scrolls. Sections name themselves with data-jump.

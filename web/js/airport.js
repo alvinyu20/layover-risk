@@ -55,9 +55,10 @@ if (!a) {
   const dests = routes.map((r) => ({ r, g: geo(r[0]) })).filter((x) => x.g);
   const maxN = Math.max(1, ...routes.map((r) => r[1]));
   m.setArcs(dests.map(({ r, g }) => ({ from: [a.lon, a.lat], to: g, color: divColor(nat.arr_ot - r[2], 0.03), width: 1 + 3 * Math.sqrt(r[1] / maxN) })));
+  m.describe(dests.length ? `Map of the ${dests.length} busiest routes from ${code}, with the share of flights on time: ${routes.filter((r) => geo(r[0])).map((r) => `${A[r[0]].city || r[0]} ${pct(r[2])}`).join(", ")}.` : `Map of the airports around ${code}.`);
   const near = dests.length ? [] : Object.entries(A).filter(([c, x]) => c !== code && Math.abs(x.lat - a.lat) < 14 && Math.abs(x.lon - a.lon) < 28)
     .map(([c, x]) => ({ code: c, lon: x.lon, lat: x.lat, r: 3.5, fill: "#9AA3AD" }));
-  m.setDots([...near, ...dests.map(({ r, g }) => ({ code: r[0], lon: g[0], lat: g[1], r: 3.5, fill: "#5F6B79" })),
+  m.setDots([...near, ...dests.map(({ r, g }) => ({ code: r[0], lon: g[0], lat: g[1], r: 3.5, fill: C.mute })),
     { code, lon: a.lon, lat: a.lat, r: 8, fill: C.sign, cls: "here" }]);
   const pts = [[a.lon, a.lat], ...dests.map((x) => x.g)];
   // the headline sits on the map, so frame the routes in what it leaves free
@@ -75,15 +76,15 @@ if (!a) {
   const tile = (ic, label, val, k, opts = {}) => `<div class="tile">${icon(ic)}<span class="tile-l">${label}</span><span class="tile-v">${val}</span><div class="tile-strip" data-k="${k || ""}" data-opts='${JSON.stringify(opts)}'></div></div>`;
   if (a.us) {
     $("#tiles").innerHTML =
-      tile("clock", "on time", pct(a.arr_ot), "arr_ot", { better: "more", worse: "less" }) +
-      tile("route", "miss a 1 h connection", a.conn != null ? pct(a.conn, 1) : "–", a.conn != null ? "conn" : "", { lower: true, better: "easier", worse: "harder", d: 1 }) +
-      tile("cancel", "cancelled", pct(a.cx, 1), "cx", { lower: true, better: "fewer", worse: "more", d: 1 }) +
-      tile("taxi", "taxi to takeoff", `${a.taxi_out ?? "–"}<small>min</small>`, "taxi_out", { lower: true, better: "shorter", worse: "longer", min: true });
+      tile("clock", "on time", pct(a.arr_ot), "arr_ot", { name: "On time", better: "more", worse: "less" }) +
+      tile("route", "miss a 1 h connection", a.conn != null ? pct(a.conn, 1) : "–", a.conn != null ? "conn" : "", { name: "Miss a 1 hour connection", lower: true, better: "easier", worse: "harder", d: 1 }) +
+      tile("cancel", "cancelled", pct(a.cx, 1), "cx", { name: "Cancelled", lower: true, better: "fewer", worse: "more", d: 1 }) +
+      tile("taxi", "taxi to takeoff", `${a.taxi_out ?? "–"}<small>min</small>`, "taxi_out", { name: "Minutes of taxi to takeoff", lower: true, better: "shorter", worse: "longer", min: true });
     for (const el of root.querySelectorAll(".tile-strip[data-k]")) {
       const k = el.dataset.k; if (!k) continue;
       const o = JSON.parse(el.dataset.opts);
       const vals = col(k); if (!(code in vals)) vals[code] = a[k];
-      strip(el, vals, code, { fmt: o.min ? (v) => `${v}m` : (v) => pct(v, o.d || 0), lowerIsBetter: !!o.lower, better: o.better, worse: o.worse });
+      strip(el, vals, code, { fmt: o.min ? (v) => `${v}m` : (v) => pct(v, o.d || 0), lowerIsBetter: !!o.lower, better: o.better, worse: o.worse, name: o.name });
     }
   } else {
     const src = { aci2025: "ACI Europe 2025", cirium2025: "Cirium 2025", est: "regional estimate", ukcaa: "UK CAA, measured",
@@ -113,7 +114,7 @@ if (!a) {
     } else $("#connhr").innerHTML = `<p class="hint">Not enough connecting traffic to estimate.</p>`;
     const ot = (arr) => arr.map((v) => (v == null ? null : 1 - v));
     lineChart($("#trend"), [{ name: code, values: ot(a.trend), color: C.ink }, { name: "US", values: ot(nat.trend), color: "#9AA3AD", dash: true }], nat.months,
-      { fmt: (v) => pct(v), height: 190 });
+      { fmt: (v) => pct(v), height: 190, name: "Flights on time by month" });
     const cz = a.causes || {};
     const parts = [["plane", "Airline", cz.d_carrier], ["storm", "Weather", cz.d_weather], ["tower", "Air traffic", cz.d_nas], ["clock", "Late aircraft", cz.d_late_ac]];
     const top = Math.max(...parts.map((p) => p[2] || 0));
@@ -122,7 +123,7 @@ if (!a) {
     if (W) {
       const items = [["storm", "thunder", W.ts, a.wx.ts], ["fog", "low cloud & fog", W.lowvis, a.wx.lowvis], ["snow", "snow", W.snow, a.wx.snow]].filter((x) => x[3] > 0);
       $("#wxyear").innerHTML = items.map(([ic, l, , tot], i) => `<div class="wxm">${icon(ic)}<span class="wxm-v">${num(tot)}<small> h/yr</small></span><span class="wxm-l">${l}</span><div id="wxm${i}"></div></div>`).join("");
-      items.forEach(([, , vals], i) => monthBars($(`#wxm${i}`), vals));
+      items.forEach(([, , vals], i) => monthBars($(`#wxm${i}`), vals, { name: `Hours of ${items[i][1]} by month` }));
     } else $("#wxyear").innerHTML = `<p class="hint">No weather history for this airport.</p>`;
     $("#carriers").innerHTML = (a.carriers || []).map(([m, sh], i) => `<li><span class="al-name">${esc(CARRIER_NAMES[m] || m)}</span><span class="bar"><i style="width:${(sh * 100).toFixed(0)}%;background:${i ? C.quiet : C.route}"></i></span><span class="v">${pct(sh)}</span></li>`).join("");
   } else {
@@ -137,7 +138,7 @@ if (!a) {
       ${a.xsec === "intl" ? `<p class="hint">* only when arriving from outside Schengen</p>` : ""}
       ${a.note ? `<p class="note">${icon("layers")} ${esc(a.note)}</p>` : ""}
       ${a.curated === false ? `<p class="hint">Typical times: this airport's transfer rules haven't been written up yet.</p>` : ""}</section>`;
-    if (late) monthBars($("#latem"), late, { markLow: true, fmt: (v) => `${v}% more than 15 min late`, label: (v) => `${v}%` });
+    if (late) monthBars($("#latem"), late, { name: "Late arrivals by month", markLow: true, fmt: (v) => `${v}% more than 15 min late`, label: (v) => `${v}%` });
   }
   jumpBar($("#jump"));
   if (live?.metar || live?.taf) body.insertAdjacentHTML("beforeend", `<details class="rawwx"><summary>Raw METAR and TAF</summary><div class="raw">${esc(live.metar || "")}\n\n${esc(live.taf || "")}</div></details>`);
@@ -166,7 +167,7 @@ function connHour(host, hours, vals) {
   const d = vals.map((v, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join("");
   const area = d + `L${x(vals.length - 1)},${h - m.b}L${x(0)},${h - m.b}Z`;
   const lab = (H) => (H % 12 === 0 ? 12 : H % 12) + (H < 12 ? "a" : "p");
-  host.innerHTML = `<svg viewBox="0 0 ${w} ${h}" class="line">
+  host.innerHTML = `<svg viewBox="0 0 ${w} ${h}" class="line" role="img" aria-label="Chance of missing a 1 hour connection by arrival time. ${hours.map((H, i) => `${lab(H)}m, ${pct(vals[i], 1)}`).join("; ")}.">
     ${[vmin, (vmin + vmax) / 2, vmax].map((v) => `<line x1="${m.l}" x2="${w - m.r}" y1="${y(v)}" y2="${y(v)}" class="grid"/><text x="${m.l - 6}" y="${y(v) + 4}" text-anchor="end" class="axislbl">${pct(v, 0)}</text>`).join("")}
     ${hours.map((H, i) => `<text x="${x(i)}" y="${h - 6}" text-anchor="middle" class="axislbl">${lab(H)}</text>`).join("")}
     <path d="${area}" fill="${C.quiet}" opacity="0.22"/><path d="${d}" fill="none" stroke="${C.ink}" stroke-width="2.5"/>

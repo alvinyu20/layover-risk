@@ -145,6 +145,10 @@ BTS refuses connections from cloud servers, so downloads run on Alvin's computer
   charts over sentences. The palette was chosen colour-blind-safe (from chats).
 - Phones: nothing may scroll sideways at 320-430 px, and anything tappable is at least 44 px on touch screens (the `(pointer: coarse)` block at the end of `style.css`;
   links inside sentences are exempt). In the airport lists the whole row is the link; near misses on a map open the closest dot within 22 px (`map.js`).
+- Accessibility (WCAG 2.2 AA, audited and fixed 2026-12-23; axe finds no violations): text at least 4.5:1, also over the map (`--mute`), and edges of fields and choices 3:1
+  (`--field`). Every chart takes a `name` and describes itself in `aria-label`. Map dots aren't in the Tab order: a map is one described picture (`describe()`), so every
+  airport on it must be reachable elsewhere. After a change of view focus goes to `focusView()`; buttons that vanish when pressed hand focus on. `fail(field, msg)` ties an
+  error to its field. `sr()` adds words for screen readers; don't use `aria-label` on something with visible text. `test_pages.py` `named()` guards the basics.
 - Accuracy claims on the site must match `docs/METHODOLOGY.md` / `docs/backtest_report.json`.
 
 ## Current status (2026-12-22)
