@@ -122,6 +122,7 @@ export function jumpBar(bar) {
   const top = () => parseFloat(getComputedStyle(bar).top) + bar.offsetHeight + 12;
   const mark = (name) => { for (const b of $$("button", bar)) { const on = b.dataset.to === name, was = b.getAttribute("aria-current") === "true"; b.setAttribute("aria-current", on);
     if (on && !was) bar.scrollTo({ left: b.offsetLeft - (bar.clientWidth - b.offsetWidth) / 2, behavior: "instant" }); } };
+  const edge = () => bar.classList.toggle("more", bar.scrollLeft + bar.clientWidth < bar.scrollWidth - 8);
   const spy = () => {
     if (Date.now() < hold) return;
     const S = sections(), end = scrollY + innerHeight >= document.documentElement.scrollHeight - 4;
@@ -133,7 +134,7 @@ export function jumpBar(bar) {
     const S = sections();
     bar.hidden = S.length < 3;
     bar.innerHTML = S.map((e) => `<button type="button" data-to="${esc(e.dataset.jump)}">${esc(e.dataset.jump)}</button>`).join("");
-    spy();
+    spy(); edge();
   };
   bar.addEventListener("click", (e) => {
     const b = e.target.closest("button"), to = b && sections().find((s) => s.dataset.jump === b.dataset.to);
@@ -142,7 +143,8 @@ export function jumpBar(bar) {
     scrollTo({ top: scrollY + to.getBoundingClientRect().top - top(), behavior: reducedMotion() ? "instant" : "smooth" });
   });
   let raf; addEventListener("scroll", () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(spy); }, { passive: true });
-  addEventListener("resize", spy);
+  bar.addEventListener("scroll", edge, { passive: true });
+  addEventListener("resize", () => { spy(); edge(); });
   draw();
   return draw;
 }
