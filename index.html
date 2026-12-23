@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Layover Risk: will you make your connection?</title>
+  <meta name="description" content="Enter your flight numbers and see the chance of missing each connection, from millions of real flights, live airport weather and the time you need to change planes.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&family=Barlow+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="theme-color" content="#EEF1F3">
+  <meta name="apple-mobile-web-app-title" content="Layover Risk">
+</head>
+<body class="page-home">
+  <header class="nav"><a class="brand" href="index.html"><svg class="ic brand-ic" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15.5 13.5 11V5.5a1.5 1.5 0 0 0-3 0V11L3 15.5V17l7.5-2.3V19L8.5 20.5V22l3.5-1 3.5 1v-1.5L13.5 19v-4.3L21 17z"/></svg><span>Layover Risk</span></a>
+    <nav><a href="index.html" aria-current="page"><svg class="ic " viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="18" r="2"/><circle cx="19" cy="6" r="2"/><path d="M7 17c6-1 8-5 10.5-9.5"/></svg><span>Check<span class="wide"> a connection</span></span></a>
+    <a href="airports.html"><svg class="ic " viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg><span>Airports</span></a>
+    <a href="record.html"><svg class="ic " viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8M15 7h6v6"/></svg><span>Track record</span></a></nav></header>
+  <main class="home">
+  <div id="hero-map" class="hero-map" aria-hidden="true"></div>
+  <p class="hero-odds" id="hero-odds" hidden></p>
+  <section class="hero">
+    <h1>Is your layover long enough?</h1>
+    <p class="lede">Changing planes? Enter your flights and see your chance of missing the next one.</p>
+    <div class="hero-go" id="new-here" hidden>
+      <button type="button" id="start-here" class="primary">Check my layover</button>
+      <button type="button" id="tour" class="quiet"></button>
+      <p>Free, no sign-up. US and international flights.</p>
+    </div>
+  </section>
+
+  <div class="layout">
+    <div class="tripbar" id="tripbar" hidden></div>
+    <section class="itinerary" aria-labelledby="it-h">
+      <div class="recent" id="recent" hidden></div>
+      <h2 id="it-h">Your flights</h2>
+      <form id="trip" novalidate>
+        <div class="trip-head">
+          <label class="start"><span>Starting from</span><input name="start" list="apt-list" placeholder="SEA" maxlength="3" autocomplete="off" spellcheck="false" autocapitalize="characters"></label>
+          <button type="button" id="paste-open" class="chip-btn" aria-expanded="false"></button>
+        </div>
+        <div id="paste" class="paste" hidden>
+          <label for="paste-text">Copy the flights from your confirmation email, airline app or booking site, then paste here</label>
+          <textarea id="paste-text" rows="6" spellcheck="false" placeholder="UA 1234  Sat, Jan 10  Seattle (SEA) 8:05 AM  Chicago (ORD) 2:10 PM&#10;UA 567  Chicago (ORD) 3:20 PM  Boston (BOS) 6:45 PM"></textarea>
+          <div class="paste-actions">
+            <button type="button" id="paste-go" class="primary small">Fill in my flights</button>
+            <button type="button" id="paste-cancel" class="quiet">Cancel</button>
+          </div>
+          <p id="paste-msg" class="paste-msg" role="status"></p>
+        </div>
+        <ol id="legs" class="legs"></ol>
+        <div class="leg-actions">
+          <button type="button" id="add-leg" class="chip-btn"></button>
+          <button type="button" id="example" class="quiet">Try an example</button>
+          <button type="button" id="clear" class="quiet" hidden>Start over</button>
+        </div>
+        <fieldset class="traveller">
+          <legend>You</legend>
+          <div class="chips" id="you"></div>
+        </fieldset>
+        <div class="go-bar">
+          <p id="form-error" class="error" role="alert" hidden></p>
+          <button type="submit" class="primary" id="go">Check my connections</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="results" id="results" aria-live="polite" aria-label="Your odds"></section>
+  </div>
+  </main>
+
+  <footer class="colophon">
+    <p id="data-status">Loading flight data…</p>
+    <p><a href="record.html">Track record: how the odds have turned out</a><br><a href="https://github.com/alvinyu20/layover-risk/blob/main/docs/METHODOLOGY.md">How the score works</a></p>
+    <p class="fine">Flight times worldwide are estimated from <a href="https://www.adsb.lol/">adsb.lol</a> tracking data, under the <a href="https://opendatacommons.org/licenses/odbl/1-0/">Open Database License</a>.</p>
+    <p class="fine">An estimate, not a guarantee. Airlines may hold or rebook flights; always check your airline's app on the day.</p>
+  </footer>
+
+  <datalist id="apt-list"></datalist>
+
+  <template id="leg-tpl">
+    <li class="leg">
+      <div class="leg-card">
+      <button type="button" class="ticket" hidden></button>
+      <div class="leg-edit">
+      <div class="leg-head">
+        <label class="f-code"><span class="sr">Flight number</span><input name="code" placeholder="UA 1234" autocomplete="off" spellcheck="false" autocapitalize="characters" maxlength="8"></label>
+        <label class="f-date"><span class="sr">Date</span><input name="date" type="date"></label>
+        <button type="button" class="icon-btn remove" aria-label="Remove this flight"></button>
+      </div>
+      <div class="leg-route">
+        <span class="apt-from" aria-label="From"></span>
+        <span class="rt-line" aria-hidden="true"></span>
+        <label class="f-dest"><span class="sr">To</span><input name="dest" list="apt-list" placeholder="To" maxlength="3" autocomplete="off" spellcheck="false" autocapitalize="characters"></label>
+        <label class="f-dep"><span>Departs</span><input name="dep" type="time"></label>
+        <label class="f-arr"><span>Arrives <b class="plus" hidden></b></span><input name="arr" type="time"></label>
+      </div>
+      </div>
+      <div class="leg-status" aria-live="polite"></div>
+      </div>
+      <div class="stop">
+        <div class="stop-head">
+          <span class="stop-time"></span>
+          <button type="button" class="stop-toggle" aria-expanded="false"></button>
+        </div>
+        <div class="stop-opts" hidden>
+          <div class="seg" data-name="seat" data-label="Seat"></div>
+          <div class="seg" data-name="gates" data-label="Next gate"></div>
+          <div class="seg" data-name="bags" data-label="Bags"></div>
+          <div class="seg" data-name="tickets" data-label="Booking"></div>
+        </div>
+      </div>
+    </li>
+  </template>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
