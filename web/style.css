@@ -105,7 +105,7 @@ button { font: inherit; cursor: pointer; }
 input[name=start], input[name=dest] {
   font-family: var(--cond); font-weight: 700; font-size: 1.4rem; letter-spacing: 0.03em; text-transform: uppercase; text-align: center; padding: 0.1rem 0.3rem;
 }
-input[name=start]::placeholder, input[name=dest]::placeholder, input[name=code]::placeholder { color: #B3BBC4; font-weight: 600; }
+input[name=start]::placeholder, input[name=dest]::placeholder, input[name=code]::placeholder { color: var(--mute); font-weight: 500; }
 input[name=dest]::placeholder { letter-spacing: 0.02em; font-size: 1.1rem; text-transform: none; }
 
 .paste { margin: 0 0 var(--s4) var(--s6); background: var(--white); border-radius: 6px; padding: var(--s4); display: grid; gap: var(--s2); }
@@ -159,7 +159,7 @@ input[name=code]:hover { border-color: var(--rule); }
 .leg-route .f-dep { grid-column: 1 / 3; grid-row: 2; }
 .leg-route .f-arr { grid-column: 3 / 5; grid-row: 2; }
 .apt-from { font-family: var(--cond); font-weight: 700; font-size: 1.45rem; letter-spacing: 0.06em; text-align: center; line-height: 2.75rem; }
-.apt-from.is-empty { color: #B3BBC4; font-weight: 600; font-size: 1.1rem; letter-spacing: 0.02em; }
+.apt-from.is-empty { color: var(--mute); font-weight: 500; font-size: 1.1rem; letter-spacing: 0.02em; }
 .rt-line { display: flex; align-items: center; height: 2.75rem; color: var(--ink); }
 .rt-line::before { content: ""; flex: 1; border-top: 2px dotted var(--mute); margin-right: 4px; }
 .rt-line .ic { transform: rotate(90deg); }
@@ -384,7 +384,8 @@ input[name=code]:hover { border-color: var(--rule); }
   .nav nav { gap: 0.9rem; } .nav nav a { flex-direction: column; gap: 0.1rem; min-width: 2.75rem; min-height: 2.9rem; font-size: 0.8rem; line-height: 1.15; white-space: nowrap; }
   .nav nav .wide { display: none; } .nav nav a .ic { width: 1.4rem; height: 1.4rem; }
 }
-@media (max-width: 379px) { .brand span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); } }
+@media (max-width: 389px) { .brand { font-size: 1.15rem; gap: 0.35rem; } .nav nav { gap: 0.4rem; } }
+@media (max-width: 364px) { .brand span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); } }
 .tip { position: absolute; z-index: 50; background: var(--ink); color: var(--white); padding: 0.45rem 0.6rem; border-radius: 4px; font-size: 0.86rem; line-height: 1.45; pointer-events: none; max-width: 16rem; box-shadow: 0 6px 18px rgba(26,35,48,.18); }
 .tip .ic { color: var(--sign); margin-right: 2px; }
 .tip-code { font-family: var(--cond); font-size: 1.15rem; }
@@ -473,7 +474,7 @@ a.fact:hover .fact-code { text-decoration: underline; text-decoration-thickness:
 .gdist .codes a { font-family: var(--cond); font-weight: 700; font-size: 1.12rem; line-height: 1.5rem; color: var(--ink); text-decoration: none; padding: 0 0 var(--s2); }
 .gdist .codes a:hover { text-decoration: underline; }
 .boards + .hint { margin: var(--s5) 0 0; max-width: 46rem; } .boards + .hint:empty { display: none; }
-.nat { display: grid; grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); gap: var(--s7); margin-top: var(--s7); align-items: start; }
+.nat { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr)); gap: var(--s7); margin-top: var(--s7); align-items: start; }
 @media (max-width: 480px) { .facts { grid-template-columns: repeat(2, 1fr); } }
 
 /* ================================================================ airport page */
@@ -492,7 +493,7 @@ a.fact:hover .fact-code { text-decoration: underline; text-decoration-thickness:
 .now .ic { color: var(--route); }
 .now.alert { background: var(--miss); color: var(--white); } .now.alert .ic { color: var(--white); }
 .amap-key span { white-space: nowrap; }
-.amap-key { display: flex; align-items: center; gap: var(--s2); font-size: 0.82rem; color: var(--mute); }
+.amap-key { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); font-size: 0.82rem; color: var(--mute); }
 .amap-key .lg { display: inline-flex; gap: 2px; } .amap-key .lg i { width: 1rem; height: 0.5rem; border-radius: 2px; }
 .tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--s5); margin-top: var(--s6); margin-bottom: var(--s6); }
 @media (max-width: 860px) { .tiles { grid-template-columns: 1fr 1fr; } }
@@ -664,3 +665,23 @@ a.fact:hover .fact-code { text-decoration: underline; text-decoration-thickness:
 .tripbar .share-menu button span { position: static; width: auto; height: auto; clip: auto; overflow: visible; color: var(--ink); font-size: 1rem; } .share-menu b { display: block; font-family: var(--sans); font-size: 1rem; letter-spacing: 0; } .share-menu small { color: var(--mute); font-size: 0.85rem; }
 .share-menu input { margin: var(--s2) 0; } .share-menu p { margin: 0; padding: 0 var(--s3); font-size: 0.92rem; } .share-menu p:not(:empty) { padding-bottom: var(--s2); }
 .leg-actions .quiet[hidden] { display: none; }
+
+/* fingers need about 44 px; a mouse doesn't, so desktop keeps its tighter spacing */
+@media (pointer: coarse) {
+  .brand, .chip-btn, .chip, .stop-toggle, .hubg, .leg-actions .quiet, .paste-actions .quiet, .more-btn { min-height: 2.75rem; }
+  .leg-actions .quiet, .paste-actions .quiet, .more-btn { display: inline-flex; align-items: center; }
+  .seg-o span { display: flex; align-items: center; min-height: 2.75rem; }
+  .sign .hubg { align-items: center; margin-top: 0; }
+  .sign .apt a { position: relative; } .sign .apt a::after { content: ""; position: absolute; inset: -0.5rem -0.6rem; }
+  /* the whole row opens the airport */
+  .board li, .airlines li { position: relative; min-height: 2.75rem; }
+  .board li a::after { content: ""; position: absolute; inset: 0; }
+  .colophon .links a { display: inline-flex; align-items: center; min-height: 2.75rem; }
+  .jump button { min-width: 2.75rem; }
+  .gdist li a { display: inline-flex; align-items: center; justify-content: center; min-width: 2.75rem; min-height: 2.75rem; }
+}
+/* small print */
+@media (max-width: 860px) { .axislbl { font-size: 13px; } .clock .axislbl { font-size: 14.5px; } .tb-trip span { display: block; text-wrap: balance; } .nav nav a { font-size: 0.82rem; } }
+/* a long section bar fades at the edge while there is more to see */
+.jump.more { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 3.5rem), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 3.5rem), transparent); }
+.tag { font-size: 0.8rem; } .flow-r { font-size: 0.85rem; }

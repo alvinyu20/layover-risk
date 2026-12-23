@@ -794,7 +794,7 @@ function laterBlock(O, r, later) {
   if (later.length) return `<div class="block later">${title}${undo}<ul>${later.map((x) => {
     const inner = `<b>${clockTime(x.dep)}</b><span>${esc(O.carrier)} ${esc(x.number)}<small>${x.late ? "too late for your next flight" : `${fmtDur(x.L)} layover`}</small></span><b class="lp">${pct(x.p)}%</b>`;
     return `<li>${x.late || !x.arr ? `<div class="lrow">${inner}</div>` : `<button type="button" class="lrow" data-n="${esc(x.number)}" aria-label="Check ${esc(O.carrier)} ${esc(x.number)} at ${clockTime(x.dep)} instead: ${pct(x.p)}% chance of missing it">${inner}${icon("arrow")}</button>`}</li>`;
-  }).join("")}</ul><p class="caption">Your odds of missing each one. Tap to check it instead.${later.more ? ` ${later.more} more after these.` : ""}</p></div>`;
+  }).join("")}</ul><p class="caption">Your odds of missing each one.${later.some((x) => !x.late && x.arr) ? " Tap to check it instead." : ""}${later.more ? ` ${later.more} more after these.` : ""}</p></div>`;
   if (r.next?.count) return `<div class="block later">${title}${undo}<div class="board-times">${r.next.times.slice(0, 6).map((t) => `<span>${icon("plane")}${clockTime(t)}</span>`).join("")}${r.next.count > 6 ? `<span>+${r.next.count - 6}</span>` : ""}</div></div>`;
   return undo ? `<div class="block later">${undo}</div>` : "";
 }

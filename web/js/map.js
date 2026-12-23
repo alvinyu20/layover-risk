@@ -200,6 +200,16 @@ export class WorldMap {
 
   enablePan() {
     let start = null;
+    // a fingertip is much bigger than a dot, so a near miss opens the closest one
+    this.svg.addEventListener("click", (e) => {
+      if (!this.onClick || this.dragged || e.target.closest(".dots circle:not(.off)")) return;
+      let best = null, d = 22;
+      for (const c of this.svg.querySelectorAll(".dots circle:not(.off)")) {
+        const r = c.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2, h = Math.hypot(x - e.clientX, y - e.clientY);
+        if (h < d) { d = h; best = [this.dots[+c.dataset.i], x, y]; }
+      }
+      if (best) this.onClick(...best);
+    });
     this.svg.addEventListener("pointerdown", (e) => { start = [e.clientX, e.clientY, [...this.vb]]; this.dragged = false; });
     addEventListener("pointermove", (e) => {
       if (!start) return;

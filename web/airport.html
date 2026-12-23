@@ -22,7 +22,7 @@
   <main id="apt"><section class="apt-stage"><div class="amap map fill" id="amap"></div><div class="apt-head"><h1></h1></div></section></main>
   <script>/* the code is in the address, so the headline is there before any data */
     document.querySelector(".apt-head h1").textContent = (new URLSearchParams(location.search).get("code") || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 4);</script>
-  <footer class="colophon"><p><a href="airports.html">All airports</a></p><p><a href="https://github.com/alvinyu20/layover-risk/blob/main/docs/METHODOLOGY.md">Data and methods</a></p></footer>
+  <footer class="colophon"><p class="links"><a href="airports.html">All airports</a></p><p class="links"><a href="https://github.com/alvinyu20/layover-risk/blob/main/docs/METHODOLOGY.md">Data and methods</a></p></footer>
   <script type="module" src="js/airport.js"></script>
 </body>
 </html>

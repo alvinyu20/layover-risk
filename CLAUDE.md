@@ -141,6 +141,8 @@ BTS refuses connections from cloud servers, so downloads run on Alvin's computer
 - Visual style (verified in `style.css`/`ui.js`): paper grey, ink, one sign yellow (`--sign`);
   blue = better than average, magenta = worse; Barlow Condensed + Atkinson Hyperlegible; icons and
   charts over sentences. The palette was chosen colour-blind-safe (from chats).
+- Phones: nothing may scroll sideways at 320-430 px, and anything tappable is at least 44 px on touch screens (the `(pointer: coarse)` block at the end of `style.css`;
+  links inside sentences are exempt). In the airport lists the whole row is the link; near misses on a map open the closest dot within 22 px (`map.js`).
 - Accuracy claims on the site must match `docs/METHODOLOGY.md` / `docs/backtest_report.json`.
 
 ## Current status (2026-12-22)
