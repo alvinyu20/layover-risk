@@ -49,6 +49,7 @@ commands, current status, next steps).
 | `pipeline/experiments.py` | Rolling-origin experiments behind the design choices (`docs/rolling_experiments.json`) |
 | `pipeline/common.py` | Shared helpers (time zones, holidays, monthly statistics) |
 | `pipeline/track_record.py` | Grades past odds against what the flights did (`record.html`) |
+| `scripts/publish_branch.sh` | Publishes the site from the `gh-pages` branch when GitHub Actions is unavailable |
 | `pipeline/health.py` | Daily check that nothing has quietly stopped updating |
 | `pipeline/grades.py` | Letter grades for airports (transfer and comfort), from `airport_grades.json` |
 | `pipeline/fetch_live.py` | Live METAR/TAF + FAA airport status for the site |

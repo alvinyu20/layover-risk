@@ -32,6 +32,12 @@ rules. Personal project by Alvin.
   flight data, flight times, live weather, the track record or a workflow run is stale or failed. Test it with `pretend=weather`.
   It lets missing BTS data slide until the 25th.
 
+- **Publishing without Actions** (agreed with Alvin, 2026-12-23, while his Actions is off): `scripts/publish_branch.sh [commit]` puts the committed `web/` at the top of
+  the `gh-pages` branch with an empty `.nojekyll`. That file is there because Pages otherwise runs a Jekyll build, which needs Actions; the site is finished
+  HTML/CSS/JS, so it needs no build. Pages must be set to "Deploy from a branch", `gh-pages`, `/ (root)`. Never point Pages at `main`: the site is in `web/`, so the
+  home page would be a 404. No live weather or FAA alerts this way. When Actions is back: merge the waiting branch into `main` first, or the next deploy puts the old
+  site back; then set Pages' source to "GitHub Actions".
+
 ## Architecture / key files
 Pipeline (Python 3.13, `pipeline/requirements.txt` pins versions), in run order:
 1. `fetch_bts.py`: BTS zips -> slim monthly `raw/bts_YYYY_MM.parquet` (`--zips` converts local zips).
