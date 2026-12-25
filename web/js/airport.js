@@ -9,6 +9,9 @@ const [world, S, wx, nas, GR] = await Promise.all([
   getJSON("data/world.json"), getJSON("data/airport_stats.json"),
   getJSON("data/live/wx.json").catch(() => null), getJSON("data/live/nas.json").catch(() => null), getJSON("data/grades.json").catch(() => null)]);
 const A = S.airports, a = A[code], nat = S.national, root = $("#apt");
+/** "Chicago O'Hare International Airport, Illinois", or with the city when the name leaves it out. */
+const fullName = (x) => { const area = x.sub || (x.country !== "US" ? x.country : ""), named = !x.city || (x.name || "").toLowerCase().includes(x.city.toLowerCase());
+  return [x.name, named ? "" : x.city, area === x.city ? "" : area].filter(Boolean).join(", "); };
 const place = (x) => [x.city, x.sub || (x.country !== "US" ? x.country : "")].filter(Boolean).join(", ");
 
 if (!a) {
@@ -35,7 +38,7 @@ if (!a) {
       <div id="amap" class="amap"></div>
       <div class="apt-head">
         <h1>${code}</h1>
-        <div class="apt-name"><b>${esc(place(a))}</b><span>${esc(a.name || "")}</span></div>
+        <p class="apt-name">${esc(fullName(a))}</p>
         <div class="apt-live">${now}${alerts.map((t) => `<span class="now alert">${icon("tower")}${esc(t)}</span>`).join("")}</div>
       </div>
     </section>
@@ -78,7 +81,6 @@ if (!a) {
   if (a.us) {
     $("#tiles").innerHTML =
       tile("clock", "on time", pct(a.arr_ot), "arr_ot", { name: "On time", better: "more", worse: "less" }) +
-      tile("route", "miss a 1 h connection", a.conn != null ? pct(a.conn, 1) : "–", a.conn != null ? "conn" : "", { name: "Miss a 1 hour connection", lower: true, better: "easier", worse: "harder", d: 1 }) +
       tile("cancel", "cancelled", pct(a.cx, 1), "cx", { name: "Cancelled", lower: true, better: "fewer", worse: "more", d: 1 }) +
       tile("taxi", "taxi to takeoff", `${a.taxi_out ?? "–"}<small>min</small>`, "taxi_out", { name: "Minutes of taxi to takeoff", lower: true, better: "shorter", worse: "longer", min: true });
     for (const el of root.querySelectorAll(".tile-strip[data-k]")) {
@@ -88,10 +90,9 @@ if (!a) {
       strip(el, vals, code, { fmt: o.min ? (v) => `${v}m` : (v) => pct(v, o.d || 0), lowerIsBetter: !!o.lower, better: o.better, worse: o.worse, name: o.name });
     }
   } else {
-    const src = { aci2025: "ACI Europe 2025", cirium2025: "Cirium 2025", est: "regional estimate", ukcaa: "UK CAA, measured",
-      euro: "estimated from EUROCONTROL", anac: "ANAC Brazil, measured" }[a.src] || a.src;
-    $("#tiles").innerHTML = tile("clock", "arrivals on time", pct(a.arr_ot)) + tile("plane", "departures on time", pct(a.dep_ot)) +
-      `<div class="tile src">${icon("layers")}<span class="tile-l">source</span><span class="tile-v small">${esc(src)}</span></div>`;
+    const src = { cirium2025: "Cirium 2025", est: "an estimate for the region" }[a.src] || a.src;
+    $("#tiles").innerHTML = tile("clock", "arrivals on time", pct(a.arr_ot)) + tile("plane", "departures on time", pct(a.dep_ot))
+      + (a.ot_m ? "" : `<p class="hint">Source: ${esc(src)}.</p>`);      // with a chart below, its caption says so
   }
 
   // ------------------------------------------------------------ body
@@ -133,7 +134,7 @@ if (!a) {
       ["walk", "to the gate", walkR], a.term && ["terminal", "terminal change", a.term], a.precl && ["passport", "US preclearance", [15, 30, 60]], ["door", "boarding closes", [12, 16, 22]]].filter(Boolean);
     const late = a.ot_m ? a.ot_m.map((v) => (v == null ? null : Math.round((1 - v) * 100))) : null;
     body.innerHTML = (late ? `<section data-jump="Delays"><h2>Late arrivals by month</h2><div class="mbar-wide" id="latem"></div>
-      <p class="hint">${a.src === "euro" ? "Estimated from EUROCONTROL departure-delay data." : a.src === "ukcaa" ? "Measured: every scheduled arrival, UK CAA." : a.src === "anac" ? "Measured: every scheduled arrival, ANAC Brazil. Cancelled flights count as late." : "Published yearly level, shaped by this airport's own monthly EUROCONTROL data."}</p></section>` : "")
+      <p class="hint">${a.src === "euro" ? "Estimated from EUROCONTROL departure-delay data." : a.src === "ukcaa" ? "Measured: every scheduled arrival, UK CAA." : a.src === "anac" ? "Measured: every scheduled arrival, ANAC Brazil. Cancelled flights count as late." : "ACI EUROPE's 2025 figure, spread over the year with this airport's own EUROCONTROL data."}</p></section>` : "")
       + `<section data-jump="Connecting"><h2>Connecting here</h2><ol class="flow">${steps.map(([ic, l, r], i) =>
       `<li>${icon(ic)}<span class="flow-v">${r ? r[1] : "–"}<small> min</small></span><span class="flow-l">${l}</span>${r ? `<span class="flow-r">${r[0]}–${r[2]}</span>` : ""}</li>`).join("")}</ol>
       ${a.xsec === "intl" ? `<p class="hint">* only when arriving from outside Schengen</p>` : ""}
@@ -153,7 +154,7 @@ function gradeCards() {
   const how = !t ? "Not graded yet: no connection time checked for this airport." : t.min
     ? `<b>${t.min} min</b> is the published minimum for an international connection (${link(t.url, t.by)}). ${esc(t.note || "")}`
     : `<b>${pct(t.miss, 1)}</b> miss a 1 h domestic connection. Arriving from abroad adds customs and bag re-check.`;
-  const feel = g?.c ? `How passengers rated the experience, facilities and comfort (${link(GR.comfort_src.url, GR.comfort_src.name)}).` : "Not graded: not in the passenger survey.";
+  const feel = g?.c ? `${link(GR.comfort_src.url, GR.comfort_src.name)} passenger survey.` : "Not graded: not in the passenger survey.";
   return `<section class="grades" data-jump="Grades" aria-label="Airport grades">
     <div class="gcard">${grade(t?.g, "Transfer")}<div><h2>Transfer</h2><p>${how}</p></div></div>
     <div class="gcard">${grade(g?.c, "Comfort")}<div><h2>Comfort</h2><p>${feel}</p></div></div></section>`;

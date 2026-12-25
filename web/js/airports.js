@@ -108,30 +108,8 @@ function show(r, animate = true) {
   const quick = rank(codes, minutes, 1), pleasant = GR?.comfort_top?.[r] || [];
   const months = us ? null : lateByMonth(codes);
 
-  // ---- fact tiles
-  const first = (rows, f) => (rows.length ? [rows[0][0], f(rows[0][1])] : null);
-  const tile = (ic, x, l) => x && [ic, x[0], x[1], l];
   const storm = rank(codes, wx("ts"), -1), fog = rank(codes, wx("lowvis"), -1), snow = rank(codes, wx("snow"), -1), taxi = rank(codes, (a) => (major(a) ? a.taxi_out : null), -1);
-  const by = (m, dir) => m.v.reduce((b, v, i) => (v != null && (b == null || dir * (v - m.v[b]) > 0) ? i : b), null);
-  const peak = nat.hour.reduce((b, v, h) => (v != null && (b == null || v > nat.hour[b]) ? h : b), null);
-  const facts = [
-    tile("clock", first(best, (v) => pct(v)), "on time"),
-    pleasant.length && ["seat", pleasant[0], A[pleasant[0]].city, "most pleasant"],
-    quick.length > 2 && quick[0][1] < quick[1][1] && ["route", quick[0][0], `${quick[0][1]} min`, "shortest connection"],
-    tile("storm", first(storm, (v) => `${v} h`), "thunder a year"),
-    tile("snow", first(snow, (v) => `${v} h`), "snow a year"),
-    tile("taxi", first(taxi, (v) => `${v} min`), "taxi to takeoff"),
-    us && ["clock", null, pct(nat.hour[peak]), "late, the worst US hour to fly", hh(peak)],
-    months && ["clock", null, pct(months.v[by(months, 1)]), `late, the worst month${r === "la" ? " in Brazil" : ""}`, MON[by(months, 1)]],
-    months && ["check", null, pct(months.v[by(months, -1)]), `late, the best month${r === "la" ? " in Brazil" : ""}`, MON[by(months, -1)]],
-  ].filter(Boolean).slice(0, 6);
-  $("#facts").hidden = facts.length < 2;
-  $("#facts").innerHTML = facts.map(([ic, code, v, l, big]) => {
-    const inner = `${icon(ic)}<span class="fact-code">${code || big}</span><span class="fact-v">${esc(v)}</span><span class="fact-l">${l}</span>`;
-    return code ? `<a class="fact" href="${href(code)}">${inner}</a>` : `<div class="fact">${inner}</div>`;
-  }).join("");
-
-  // ---- top 10s: [title, icon, rows, format, bad?, bar length, US only?]
+  // ---- top 10s: [title, icon, rows, format, bad?, bar length]
   // only the first bar of a list is coloured; the rest are there to compare with it
   const share = (v, rows) => v / rows[0][1], inv = (v, rows) => rows[0][1] / v, late = (v, rows) => (1 - v) / (1 - rows[0][1]);
   const P = (d) => (v) => pct(v, d), H = (v) => `${num(v)} h`;
@@ -141,19 +119,19 @@ function show(r, animate = true) {
     ["Shortest official connections", "globe", quick.length > 2 && quick[0][1] < quick.at(-1)[1] ? quick : [], (v) => `${v} min`, false, inv],
     ["Most on time", "clock", best, P(0), false, share],
     ["Least on time", "clock", worst, P(0), true, late],
-    ["Smoothest transfers", "route", rank(codes, conn, 1), P(1), false, inv, true],
-    ["Toughest transfers", "route", rank(codes, conn, -1), P(1), true, share, true],
-    ["Most cancellations", "cancel", rank(codes, (a) => (major(a) ? a.cx : null), -1), P(1), true, share, true],
-    ["Longest taxi out", "taxi", taxi, (v) => `${v} min`, true, share, true],
-    ["Stormiest", "storm", storm, H, true, share, true],
-    ["Foggiest", "fog", fog, H, true, share, true],
-    ["Snowiest", "snow", snow, H, true, share, true],
-    ["Busiest", "plane", rank(codes, (a) => (major(a) ? a.n_dep : null), -1), (v) => `${num(Math.round(v / 365))}/day`, null, share, true],
+    ["Smoothest transfers", "route", rank(codes, conn, 1), P(1), false, inv],
+    ["Toughest transfers", "route", rank(codes, conn, -1), P(1), true, share],
+    ["Most cancellations", "cancel", rank(codes, (a) => (major(a) ? a.cx : null), -1), P(1), true, share],
+    ["Longest taxi out", "taxi", taxi, (v) => `${v} min`, true, share],
+    ["Stormiest", "storm", storm, H, true, share],
+    ["Foggiest", "fog", fog, H, true, share],
+    ["Snowiest", "snow", snow, H, true, share],
+    ["Busiest", "plane", rank(codes, (a) => (major(a) ? a.n_dep : null), -1), (v) => `${num(Math.round(v / 365))}/day`, null, share],
   ].filter((b) => b[2].length);
   $("#boards-h").textContent = `Top 10s, ${NAMES[r]}`;
-  $("#boards").innerHTML = boards.map(([title, ic, rows, fmt, bad, len, usOnly], n) => {
+  $("#boards").innerHTML = boards.map(([title, ic, rows, fmt, bad, len], n) => {
     const col = bad === true ? C.miss : bad === false ? C.route : C.ink;
-    return `<article class="board${n >= FIRST ? " extra" : ""}" data-open="false"><h3>${icon(ic)}${esc(title)}${usOnly ? `<span class="tag">US</span>` : ""}</h3><ol>${rows.map(([c, v], k) => {
+    return `<article class="board${n >= FIRST ? " extra" : ""}" data-open="false"><h3>${icon(ic)}${esc(title)}</h3><ol>${rows.map(([c, v], k) => {
       const more = k >= 5 ? "more" : "";
       if (v == null) return `<li class="named ${more}"><a href="${href(c)}">${c}</a><span class="place">${esc(A[c].city || "")}</span>${grade(G(c).c, "Comfort")}</li>`;
       return `<li class="${more}"><a href="${href(c)}" title="${esc(place(A[c]))}">${c}</a><span class="bar"><i style="width:${(len(v, rows) * 100).toFixed(0)}%;background:${k ? C.quiet : col}"></i></span><span class="v">${fmt(v)}</span></li>`;
@@ -161,20 +139,18 @@ function show(r, animate = true) {
   }).join("");
   $("#all-boards").hidden = boards.length <= FIRST;
   allBoards.n = boards.length; allBoards();
-  $("#gaps").textContent = us ? "" : kOt ? "Cancellations, taxi times and weather are only available for US airports."
+  $("#gaps").textContent = us ? "From “Smoothest transfers” on, US airports only." : kOt ? "Cancellations, taxi times and weather are only available for US airports."
     : `On-time figures for ${NAMES[r]} are mostly estimates, so they aren't ranked. Cancellations, taxi times and weather are only available for US airports.`;
 
   // ---- charts
   const nGr = codes.filter((c) => G(c).c).length;
   const byG = [..."ABCDF"].map((g) => [g, codes.filter((c) => G(c).c === g).sort((p, q) => (pleasant.indexOf(p) + 1 || 99) - (pleasant.indexOf(q) + 1 || 99))]);
-  const gMax = Math.max(1, ...byG.map(([, l]) => l.length));
-  $("#nat").innerHTML = (us ? `<div class="nat-block" data-jump="Delays"><h2>When delays happen <span class="tag">US</span></h2><div id="nat-clock"></div></div>
-      <div class="nat-block" data-jump="Airlines"><h2>Airlines, on time <span class="tag">US</span></h2><div id="airlines"></div></div>` : "")
+  $("#nat").innerHTML = (us ? `<div class="nat-block" data-jump="Delays"><h2>When delays happen</h2><div id="nat-clock"></div></div>
+      <div class="nat-block" data-jump="Airlines"><h2>Airlines, on time</h2><div id="airlines"></div></div>` : "")
     + (months ? `<div class="nat-block" data-jump="Delays"><h2>Late arrivals by month</h2><div class="mbar-wide" id="nat-months"></div>
       <p class="hint">${r === "la" ? `${months.n} Brazilian airports, measured. Cancelled flights count as late.` : `${months.n} airports, weighted by flights.${months.est ? " Partly estimated from EUROCONTROL data." : ""}`}</p></div>` : "")
-    + (nGr ? `<div class="nat-block" data-jump="Comfort"><h2>Comfort grades</h2><ol class="gdist">${byG.map(([g, l]) => `<li>${grade(g, "Comfort")}${nGr <= 30
-      ? `<span class="codes">${l.map((c) => `<a href="${href(c)}" title="${esc(place(A[c]))}">${c}</a>`).join("") || "–"}</span>`
-      : `<span class="bar"><i style="width:${((l.length / gMax) * 100).toFixed(0)}%;background:${C.ink}"></i></span><span class="v">${l.length}</span>`}</li>`).join("")}</ol></div>` : "");
+    + (nGr && nGr <= 30 ? `<div class="nat-block" data-jump="Comfort"><h2>Comfort grades</h2><ol class="gdist">${byG.map(([g, l]) => `<li>${grade(g, "Comfort")}<span class="codes">${l.map((c) => `<a href="${href(c)}" title="${esc(place(A[c]))}">${c}</a>`).join("") || "–"}</span></li>`).join("")}</ol></div>` : "");
+  $("#nat").hidden = !$("#nat").children.length;
   if (us) { delayClock($("#nat-clock"), nat.hour, { size: 280 }); drawAirlines($("#airlines")); }
   if (months) monthBars($("#nat-months"), months.v, { name: "Late arrivals by month", markLow: true, fmt: (v) => `${pct(v)} more than 15 min late`, label: (v) => pct(v) });
 

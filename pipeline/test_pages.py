@@ -83,7 +83,7 @@ def fits(page):
     w = js("return [document.documentElement.scrollWidth, document.documentElement.clientWidth]")
     check(w[0] <= w[1], f"{page}: fits the screen ({w[0]} of {w[1]} px)")
     bad = js("""const out = [], W = document.documentElement.clientWidth;
-        const el = [...document.querySelectorAll('main h1, main h2, main h3, main p, main li, main .fact, main .legend, main .zoom, main .regions, main .tile, main .gcard, main .sign, main .tripbar, main .ticket, main .rt, main .lrow, main .go-bar .primary, main .tl-bar, main summary, main label, .masthead a')].filter(e => e.offsetParent && e.getClientRects().length);
+        const el = [...document.querySelectorAll('main h1, main h2, main h3, main p, main li, main .legend, main .zoom, main .regions, main .tile, main .gcard, main .sign, main .tripbar, main .ticket, main .rt, main .lrow, main .go-bar .primary, main .tl-bar, main summary, main label, .masthead a')].filter(e => e.offsetParent && e.getClientRects().length && (e.matches('summary') || !e.closest('details:not([open])')));
         const box = el.map(e => e.getBoundingClientRect());
         el.forEach((e, i) => { const r = box[i];
           if ((r.right > W + 1 || r.left < -1) && !e.closest('.regions')) out.push('off screen: ' + e.textContent.trim().slice(0, 30));
@@ -112,10 +112,10 @@ for r in ("na", "eu", "as", "me", "oc", "la", "world"):
     press(b)
     time.sleep(0.9)
     check(b.get_attribute("aria-pressed") == "true", f"{r}: button is on")
-    seen[r] = js("return ['#facts','#boards','#nat','#boards-h'].map(q => document.querySelector(q).innerText).join('|')")
+    seen[r] = js("return ['#boards','#nat','#boards-h'].map(q => document.querySelector(q).innerText).join('|')")
     # every airport linked below the map is one of the dots still lit on it
     stray = js("""const lit = new Set([...document.querySelectorAll('.dots circle:not(.off) title')].map(t => t.textContent.slice(0, 3)));
-        return [...new Set([...document.querySelectorAll('#facts a, #boards a, #nat a')].map(a => a.href.slice(-3)))].filter(c => !lit.has(c))""")
+        return [...new Set([...document.querySelectorAll('#boards a, #nat a')].map(a => a.href.slice(-3)))].filter(c => !lit.has(c))""")
     check(not stray, f"{r}: tiles, lists and charts match the map {stray or ''}")
     fits(r)
     shot(f"airports_{r}")
@@ -235,7 +235,7 @@ fits("index result")
 shot("index_result")
 js("document.querySelector('.more-detail summary').click()")
 time.sleep(0.8)
-check(js("return document.querySelectorAll('.more-detail .chart svg').length") == 2, "More detail opens with its charts")
+check(js("return document.querySelectorAll('.more-detail .chart svg').length") == 1, "More detail opens with its chart")
 fits("index more detail")
 shot("index_more")
 card = d.execute_async_script("""const done = arguments[0]; import('./js/share.js').then(async m => {
@@ -301,6 +301,16 @@ shot("index_recent")
 press(d.find_element(By.CSS_SELECTOR, ".rt"))
 wait("location.hash === '#result' && document.body.dataset.view === 'result'", "one tap checks it again")
 named("result")
+# a trip with two connections says things once, and leaves out later flights that would miss the next one
+day2 = time.strftime("%Y%m%d", time.localtime(time.time() + 21 * 86400))
+d.get("about:blank")
+d.get(f"{base}/index.html#trip=SEA_BA48.{day}.LHR.1905.1250.----e_BA1.{day2}.JFK.1420.1720_B6123.{day2}.MCO.2100.2359")
+wait("document.querySelectorAll('.conn').length === 2", "a trip with two connections opens")
+time.sleep(1.5)
+check(js("return document.querySelectorAll('.drivers + .caption').length") == 1 and js("return document.querySelectorAll('.alert').length && !/too late/.test(document.querySelector('#results').innerText)"), "notes are said once, and no later flight is too late")
+fits("index two connections")
+named("two connections")
+shot("two_connections")
 nav = js("return [...document.querySelectorAll('.nav nav a')].map(a => [a.innerText.trim(), a.getBoundingClientRect().right <= innerWidth])")
 check(len(nav) == 3 and all(t and ok for t, ok in nav), f"the menu has words {[t for t, _ in nav]}")
 d.get(base + "/record.html")

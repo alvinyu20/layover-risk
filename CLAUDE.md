@@ -179,6 +179,10 @@ BTS refuses connections from cloud servers, so downloads run on Alvin's computer
   next to its field; "Check my layover" is the one name for the main action; phones show four top 10 lists (`FIRST`) and a "Show all" button; airlines in `DEFUNCT` aren't listed;
   `how.html` explains the score in plain words and must agree with METHODOLOGY; link previews are the `og:` tags in each page plus `web/icons/preview.png`, drawn from the
   real first screen by `scripts/make_preview.py` (no `og:url`: it would drop `?code=` and `#trip=` from shared links). Not picked: removing live weather from the site's description.
+- Less clutter (2026-12-24, list approved by Alvin): anything said twice was cut. Gone: the "Time you need vs risk" chart, "About this estimate" notes, later flights that would miss the
+  next one (an alert says so if none is left), the Airports page's fact tiles and "US" tags (one line under the heading instead), the comfort chart where it only counted grades
+  (they're on a curve), the airport page's 1 h connection and source tiles. The track record's month table waits for a second month. Estimates must still be labelled as such:
+  airports with no monthly chart carry a "Source:" line. Kept by choice: the weather box when there's no forecast, the comfort grade on the result, the "Busiest" list.
 - No API keys and nothing paid. Alvin ruled out paid lookups on 2026-12-21 (from chats).
 
 - UI refresh (2026-12-22, ideas picked by Alvin): tickets, folding form, timeline, full-width maps, reveal, page transitions, share card,
