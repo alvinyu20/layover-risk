@@ -1,5 +1,6 @@
 import { nav, jumpBar, icon, grade, getJSON, divColor, DIV_STEPS, pct, num, esc, tip, openAirport, $, $$, C, CARRIER_NAMES } from "./ui.js";
 import { WorldMap } from "./map.js";
+import { DEFUNCT } from "./engine.js";
 import { delayClock, monthBars } from "./charts.js";
 
 nav("airports");
@@ -79,6 +80,19 @@ function lateByMonth(codes) {
   return { v, n: src.length, est: src.some((c) => A[c].src === "euro") };
 }
 
+const FIRST = 4;        // lists shown on a phone before "Show all"
+function allBoards(open = $("#boards").classList.contains("all")) {
+  $("#boards").classList.toggle("all", open);
+  $("#all-boards").setAttribute("aria-expanded", open);
+  $("#all-boards").textContent = open ? "Show fewer lists" : `Show all ${allBoards.n} lists`;
+}
+$("#all-boards").addEventListener("click", () => {
+  const open = !$("#boards").classList.contains("all");
+  allBoards(open);
+  if (!open) $("#boards-h").scrollIntoView({ block: "center", behavior: "instant" });
+  redraw?.();
+});
+
 let redraw = null;      // the jump bar, whose sections depend on the region
 function show(r, animate = true) {
   const codes = Object.keys(A).filter((c) => r === "world" || area(c) === r), inR = new Set(codes);
@@ -137,14 +151,16 @@ function show(r, animate = true) {
     ["Busiest", "plane", rank(codes, (a) => (major(a) ? a.n_dep : null), -1), (v) => `${num(Math.round(v / 365))}/day`, null, share, true],
   ].filter((b) => b[2].length);
   $("#boards-h").textContent = `Top 10s, ${NAMES[r]}`;
-  $("#boards").innerHTML = boards.map(([title, ic, rows, fmt, bad, len, usOnly]) => {
+  $("#boards").innerHTML = boards.map(([title, ic, rows, fmt, bad, len, usOnly], n) => {
     const col = bad === true ? C.miss : bad === false ? C.route : C.ink;
-    return `<article class="board" data-open="false"><h3>${icon(ic)}${esc(title)}${usOnly ? `<span class="tag">US</span>` : ""}</h3><ol>${rows.map(([c, v], k) => {
+    return `<article class="board${n >= FIRST ? " extra" : ""}" data-open="false"><h3>${icon(ic)}${esc(title)}${usOnly ? `<span class="tag">US</span>` : ""}</h3><ol>${rows.map(([c, v], k) => {
       const more = k >= 5 ? "more" : "";
       if (v == null) return `<li class="named ${more}"><a href="${href(c)}">${c}</a><span class="place">${esc(A[c].city || "")}</span>${grade(G(c).c, "Comfort")}</li>`;
       return `<li class="${more}"><a href="${href(c)}" title="${esc(place(A[c]))}">${c}</a><span class="bar"><i style="width:${(len(v, rows) * 100).toFixed(0)}%;background:${k ? C.quiet : col}"></i></span><span class="v">${fmt(v)}</span></li>`;
     }).join("")}</ol>${rows.length > 5 ? `<button class="quiet more-btn" aria-expanded="false">Show ${rows.length}</button>` : ""}</article>`;
   }).join("");
+  $("#all-boards").hidden = boards.length <= FIRST;
+  allBoards.n = boards.length; allBoards();
   $("#gaps").textContent = us ? "" : kOt ? "Cancellations, taxi times and weather are only available for US airports."
     : `On-time figures for ${NAMES[r]} are mostly estimates, so they aren't ranked. Cancellations, taxi times and weather are only available for US airports.`;
 
@@ -171,7 +187,7 @@ function show(r, animate = true) {
 }
 
 function drawAirlines(host) {
-  const al = nat.airlines, amax = Math.max(...al.map((a) => a[2])), amin = Math.min(...al.map((a) => a[2]));
+  const al = nat.airlines.filter(([m]) => !DEFUNCT[m]), amax = Math.max(...al.map((a) => a[2])), amin = Math.min(...al.map((a) => a[2]));
   host.innerHTML = `<ol class="airlines">${al.map(([m, , o]) =>
     `<li><span class="al-name">${esc(CARRIER_NAMES[m] || m)}</span><span class="bar"><i style="width:${(20 + 80 * (o - amin) / (amax - amin || 1)).toFixed(0)}%;background:${o === amax ? C.route : C.quiet}"></i></span><span class="v">${pct(o)}</span></li>`).join("")}</ol>`;
 }

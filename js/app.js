@@ -69,8 +69,8 @@ function stopSummary(li) {
   if (segVal(li, "bags") === "through") bits.push(`${icon("bag")}Checked bags`);
   if (segVal(li, "tickets") === "separate") bits.push(`${icon("ticket")}Separate bookings`);
   const open = !$(".stop-opts", li).hidden;
-  $(".stop-toggle", li).innerHTML = (bits.length ? bits.map((b) => `<span class="sum">${b}</span>`).join("") : `<span class="sum muted">Seat, gates, bags</span>`)
-    + `<span class="chev">${open ? "Done" : "Change"}</span>`;
+  $(".stop-toggle", li).innerHTML = (bits.length ? bits.map((b) => `<span class="sum">${b}</span>`).join("") : "")
+    + `<span class="chev">${open ? "Done" : bits.length ? "Adjust" : "Adjust your transfer"}</span>`;
 }
 
 // ------------------------------------------------------------------ tickets
@@ -132,6 +132,7 @@ function addLeg(values = {}, { focus = false } = {}) {
   let t;
   code.addEventListener("input", () => {
     code.value = code.value.toUpperCase();
+    shorten(li);
     if (li.dataset.filled) { for (const k of ["filled", "times", "confirmed", "destSrc"]) delete li.dataset[k]; }      // a different flight, so not these times
     clearTimeout(t);
     if (parseCode(code.value)) t = setTimeout(() => lookupLeg(li), 350);
@@ -145,7 +146,8 @@ function addLeg(values = {}, { focus = false } = {}) {
   $("[name=date]", li).addEventListener("change", () => {
     const nx = li.nextElementSibling;
     if (nx && (!val(nx, "date") || nx.dataset.dateAuto)) { $("[name=date]", nx).value = nextDate(li); nx.dataset.dateAuto = "1"; }
-    if (parseCode(code.value)) lookupLeg(li); else refresh();
+    refresh();
+    if (parseCode(code.value)) lookupLeg(li);
   });
   const dest = $("[name=dest]", li);
   dest.addEventListener("input", () => {
@@ -204,10 +206,14 @@ function markValues(root = document) {
   for (const el of $$('input[type=date], input[type=time]', root)) el.parentElement.classList.toggle("has-value", !!el.value);
 }
 
+/** An untouched card asks only for the flight number and date; the lookup usually fills in the rest. */
+function shorten(li) { li.classList.toggle("is-short", !parseCode(val(li, "code")) && !["dest", "dep", "arr"].some((n) => val(li, n))); }
+
 function refresh() {
   markValues();
   const legs = legsEl();
   legs.forEach((li, i) => {
+    shorten(li);
     const from = originOf(li);
     $(".apt-from", li).textContent = from || "–";
     $(".apt-from", li).classList.toggle("is-empty", !from);
@@ -344,14 +350,21 @@ function showFound(li, c, how, res) {
 
 /** Stop with a message about one field; run() then points to that field. */
 function fail(field, msg) { throw Object.assign(new Error(msg), { field }); }
+const formError = $("#form-error"), errorHome = formError.parentElement;
+function showError(msg, field) {
+  const li = field?.closest(".leg");
+  if (li) $(".leg-card", li).after(formError); else if (field) field.closest(".trip-head").after(formError); else errorHome.prepend(formError);
+  formError.textContent = msg; formError.hidden = false;
+}
 function markField(field) {
   for (const f of $$("#trip [aria-invalid]")) { f.removeAttribute("aria-invalid"); f.removeAttribute("aria-describedby"); }
   if (!field) return;
   const li = field.closest(".leg");
   if (li) fold(li, false);
   field.setAttribute("aria-invalid", "true"); field.setAttribute("aria-describedby", "form-error");
-  field.addEventListener("input", () => markField(null), { once: true });
-  field.focus();
+  field.addEventListener("input", () => { markField(null); formError.hidden = true; }, { once: true });
+  field.focus({ preventScroll: true });
+  field.scrollIntoView({ block: "center", behavior: reducedMotion() ? "instant" : "smooth" });
 }
 
 function readTrip() {
@@ -525,8 +538,7 @@ function flap(el, text) {
 // ------------------------------------------------------------------ scoring
 async function run(e, { tour = false, still = false } = {}) {
   e?.preventDefault();
-  const err = $("#form-error");
-  err.hidden = true; markField(null);
+  formError.hidden = true; markField(null);
   const btn = $("#go");
   btn.disabled = true; btn.textContent = "Checking…";
   try {
@@ -564,13 +576,12 @@ async function run(e, { tour = false, still = false } = {}) {
     if (!still) $$("#results .pct").forEach((el) => flap(el, el.dataset.v));
     return true;
   } catch (ex) {
-    err.textContent = ex.message; err.hidden = false;
+    showError(ex.message, ex.field);
     console.error(ex);
     if (document.body.dataset.view === "result") { if (location.hash === "#result") history.replaceState(null, "", location.pathname + location.search); setView("form"); }
-    if (ex.field) markField(ex.field); else btn.disabled = false, btn.focus({ preventScroll: true });
-    err.scrollIntoView({ block: "nearest" });
+    if (ex.field) markField(ex.field); else { btn.disabled = false; btn.focus({ preventScroll: true }); formError.scrollIntoView({ block: "nearest" }); }
   } finally {
-    btn.disabled = false; btn.textContent = "Check my connections";
+    btn.disabled = false; btn.textContent = "Check my layover";
   }
 }
 
@@ -590,7 +601,7 @@ function welcome() {
     start.focus({ preventScroll: true });
     scrollTo({ top: scrollY + $("#it-h").getBoundingClientRect().top - 16, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
   });
-  $("#trip").addEventListener("input", () => $("#tour").classList.add("spent"), { once: true });      // the example would wipe what they've typed
+  $("#trip").addEventListener("input", spendTour, { once: true });      // the example would wipe what they've typed
   exampleOdds();
   $("#tour").addEventListener("click", async (e) => {
     const b = e.currentTarget;
@@ -598,6 +609,12 @@ function welcome() {
     try { await loadExample(); await run(null, { tour: true }); } catch (ex) { console.error(ex); }      // a failed load is explained in the footer
     b.disabled = false;
   });
+}
+/** Take the example link away without moving what's being typed into. */
+function spendTour() {
+  const at = () => $("#it-h").getBoundingClientRect().top, was = at();
+  $("#tour").classList.add("spent");
+  requestAnimationFrame(() => requestAnimationFrame(() => { const d = at() - was; if (Math.abs(d) > 1) scrollBy({ top: d, behavior: "instant" }); }));
 }
 /** The example's real odds, pinned to its connection on the map: what you get, before you type anything. */
 async function exampleOdds() {
@@ -676,7 +693,7 @@ const FACTOR_SHORT = (label) => label.replace("Your inbound flight's track recor
 function hubGrades(hub) {
   const g = engine.grades?.airports?.[hub];
   if (!g) return "";
-  return `<a class="hubg" href="airport.html?code=${esc(hub)}">${g.t ? `<span>${grade(g.t.g, "Transfer")}transfer</span>` : ""}${g.c ? `<span>${grade(g.c, "Comfort")}comfort</span>` : ""}</a>`;
+  return `<a class="hubg" href="airport.html?code=${esc(hub)}"><span>${esc(hub)} overall:</span>${g.t ? `<span>${grade(g.t.g, "Transfer")}transfers</span>` : ""}${g.c ? `<span>${grade(g.c, "Comfort")}comfort</span>` : ""}</a>`;
 }
 
 const desc = (f) => f[1] ? ["storm", "Thunderstorms"] : f[2] ? ["snow", "Snow"] : f[3] ? ["snow", "Freezing weather"] : f[0] >= 2 ? ["fog", "Low cloud or fog"] : f[0] === 1 ? ["cloud", "Cloudy"] : ["clear", "Clear"];
@@ -713,8 +730,8 @@ function recordLine(r) {
   const [n, , hit] = t.months.reduce((a, m) => a.map((v, i) => v + m.bins[b][i]), [0, 0, 0]);
   if (n < 300) return "";
   const P = (v) => Math.round(v * 100);
-  const when = t.months.length > 1 ? "When we've said" : `In ${new Date(`${t.months[0].month}-01T00:00:00Z`).toLocaleDateString("en-US", { month: "long", timeZone: "UTC" })}, when we said`;
-  return `<a class="record-line" href="record.html">${icon("trend")}<span>${when} ${P(t.bins[b])}–${P(t.bins[b + 1])}%, <b>${pct(hit / n)}%</b> missed it. <u>Track record</u></span></a>`;
+  const when = t.months.length > 1 ? "Our record so far" : `Our record for ${new Date(`${t.months[0].month}-01T00:00:00Z`).toLocaleDateString("en-US", { month: "long", timeZone: "UTC" })}`;
+  return `<a class="record-line" href="record.html">${icon("trend")}<span><b>${when}:</b> of all the trips we gave ${P(t.bins[b])}–${P(t.bins[b + 1])}%, ${pct(hit / n)}% were missed. <u>Track record</u></span></a>`;
 }
 
 function renderConn(I, O, r, later) {
@@ -752,7 +769,7 @@ function renderConn(I, O, r, later) {
       return `<li title="${esc(f.detail || "")}">${icon(FACTOR_ICON(f.label))}<span class="dl">${esc(FACTOR_SHORT(f.label))}</span>
         <span class="dbar"><i class="${f.delta > 0 ? "up" : "down"}" style="width:${w.toFixed(1)}%"></i></span><span class="dv ${f.delta > 0 ? "up" : "down"}">${f.delta > 0 ? "+" : "−"}${Math.abs(f.delta * 100).toFixed(1)}</span></li>`;
     }).join("") : `<li class="none">${icon("check")}Typical on every factor</li>`}</ul>
-        <p class="caption">percentage points vs a typical connection${r.pFloor >= 0.005 ? `. ${r.pFloor < 0.01 ? "Under 1" : pct(r.pFloor)}% is the inbound being cancelled.` : ""}</p></div>
+        <p class="caption">Percentage points added to your odds (+) or taken off (−), compared with a typical connection.${r.pFloor >= 0.005 ? ` ${r.pFloor < 0.01 ? "Under 1 point" : `${pct(r.pFloor)} points`} of your ${pct(r.pMiss)}% is the chance that ${esc(I.carrier)} ${esc(I.number)} is cancelled or diverted.` : ""}</p></div>
     </div>
     <details class="more-detail"><summary><span>More detail</span><small>weather, cancellation, risk charts</small></summary>
       <div class="md-grid">
@@ -968,14 +985,14 @@ addEventListener("pagehide", keep);
 
 function clearForm() {
   isExample = false;
-  $("#legs").innerHTML = ""; $("[name=start]").value = ""; $("#form-error").hidden = true;
+  $("#legs").innerHTML = ""; $("[name=start]").value = ""; formError.hidden = true;
   addLeg(); addLeg();
 }
 
 /** Put a trip into the form. Finished flights become tickets; anything missing is looked up. */
 async function fillForm(trip, who = []) {
   await ready;
-  $("#legs").innerHTML = ""; $("[name=start]").value = trip.start; $("#form-error").hidden = true;
+  $("#legs").innerHTML = ""; $("[name=start]").value = trip.start; formError.hidden = true;
   for (const [k] of YOU) $("#trip")[k].checked = who.includes(k);
   for (const l of trip.legs) {
     const li = addLeg({ code: l.carrier ? `${l.carrier} ${l.number}` : "", date: l.date, dest: l.dest, dep: l.dep, arr: l.arr });
