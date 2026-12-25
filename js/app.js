@@ -665,10 +665,12 @@ function render(results) {
     const all = results.reduce((a, x) => a * (1 - x.r.pMiss), 1);
     root.insertAdjacentHTML("beforeend", `<p class="overall" tabindex="-1">${icon("check")}<b>${pct(all)}%</b> <span>chance you make every connection</span></p>`);
   }
+  const told = new Set();
   for (const { I, O, r, later } of results) {
-    const el = renderConn(I, O, r, later);
-    const unc = [I, O].filter((x) => x.unconfirmed).map((x) => `${x.carrier} ${x.number}`);
-    if (unc.length) $(".sign", el).insertAdjacentHTML("afterend", `<p class="alert">${icon("clock")} ${unc.join(" and ")}: estimated times. Check them against your booking, because a different time changes these odds.</p>`);
+    const el = renderConn(I, O, r, later, !told.size);
+    const unc = [I, O].filter((x) => x.unconfirmed && !told.has(x)).map((x) => `${x.carrier} ${x.number}`);
+    told.add(I).add(O);
+    if (unc.length) $(".sign", el).insertAdjacentHTML("afterend", `<p class="alert">${icon("clock")} ${unc.join(" and ")} times are estimates. Check your booking.</p>`);
     root.appendChild(el);
   }
 }
@@ -734,7 +736,7 @@ function recordLine(r) {
   return `<a class="record-line" href="record.html">${icon("trend")}<span><b>${when}:</b> of all the trips we gave ${P(t.bins[b])}–${P(t.bins[b + 1])}%, ${pct(hit / n)}% were missed. <u>Track record</u></span></a>`;
 }
 
-function renderConn(I, O, r, later) {
+function renderConn(I, O, r, later, first) {
   const hub = I.dest, A = engine.apt(hub) || {};
   const el = document.createElement("article");
   el.className = "conn";
@@ -744,7 +746,8 @@ function renderConn(I, O, r, later) {
   const w0 = r.weather.hub, bad = w0 && (w0.base[1] || w0.base[2] || w0.base[3] || w0.base[0] >= 2);
   // what a traveller must not miss stays out of "More detail"
   const alerts = [
-    r.next && !r.next.count && !later.length && `${icon("cancel")} That's the last ${esc(O.carrier)} flight to ${esc(O.dest)} that day.`,
+    !later.length && later.late && `${icon("clock")} Miss it, and no later ${esc(O.carrier)} flight to ${esc(O.dest)} that day gets you there in time for your next one.`,
+    r.next && !r.next.count && !later.length && !later.late && `${icon("cancel")} That's the last ${esc(O.carrier)} flight to ${esc(O.dest)} that day.`,
     I.tickets === "separate" && `${icon("ticket")} Separate bookings: the airline doesn't have to rebook you if you miss it.`,
     r.nas?.length && `${icon("tower")} ${r.nas.map(esc).join("; ")}`,
     bad && `${icon(desc(w0.base)[0])} ${desc(w0.base)[1]} forecast at ${esc(hub)} when you land.`,
@@ -769,22 +772,21 @@ function renderConn(I, O, r, later) {
       return `<li title="${esc(f.detail || "")}">${icon(FACTOR_ICON(f.label))}<span class="dl">${esc(FACTOR_SHORT(f.label))}</span>
         <span class="dbar"><i class="${f.delta > 0 ? "up" : "down"}" style="width:${w.toFixed(1)}%"></i></span><span class="dv ${f.delta > 0 ? "up" : "down"}">${f.delta > 0 ? "+" : "−"}${Math.abs(f.delta * 100).toFixed(1)}</span></li>`;
     }).join("") : `<li class="none">${icon("check")}Typical on every factor</li>`}</ul>
-        <p class="caption">Percentage points added to your odds (+) or taken off (−), compared with a typical connection.${r.pFloor >= 0.005 ? ` ${r.pFloor < 0.01 ? "Under 1 point" : `${pct(r.pFloor)} points`} of your ${pct(r.pMiss)}% is the chance that ${esc(I.carrier)} ${esc(I.number)} is cancelled or diverted.` : ""}</p></div>
+        ${first && r.factors.length ? `<p class="caption">Percentage points added to your odds (+) or taken off (−), compared with a typical connection.</p>` : ""}</div>
     </div>
-    <details class="more-detail"><summary><span>More detail</span><small>weather, cancellation, risk charts</small></summary>
+    <details class="more-detail"><summary><span>More detail</span><small>cancellations, weather, risk by layover length</small></summary>
       <div class="md-grid">
-        <div class="block missbox"><h3>Onward flight</h3><div class="miss"></div></div>
+        <div class="block missbox"><h3>Cancellations</h3><div class="miss"></div></div>
         <div class="block wx"><h3>${esc(hub)} weather</h3></div>
         <div class="block curve"><h3>Risk by layover length</h3><div class="chart"></div></div>
-        <div class="block ribbon"><h3>Time you need vs risk</h3><div class="chart"></div></div>
-        ${r.notes.length ? `<div class="block about"><h3>About this estimate</h3><ul class="notes">${r.notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul></div>` : ""}
       </div></details>`;
   const det = $(".more-detail", el);
-  el._draw = () => { if (det.open) { drawRibbon($(".ribbon .chart", el), r); drawCurve($(".curve .chart", el), r); } };
+  el._draw = () => { if (det.open) { drawCurve($(".curve .chart", el), r); } };
   det.addEventListener("toggle", el._draw);
 
   const miss = $(".miss", el);
-  miss.innerHTML = `<p class="cx">${icon("cancel")} ${pct(r.pCx)}% chance it's cancelled</p>`;
+  miss.innerHTML = [[I, r.pFloor, "cancelled or diverted"], [O, r.pCx, "cancelled"]].map(([x, p, what]) =>
+    `<p class="cx">${icon("cancel")} <b>${pct(p)}%</b> ${esc(x.carrier)} ${esc(x.number)} ${what}</p>`).join("");
   for (const b of $$(".later button[data-n]", el)) b.addEventListener("click", () => swapFlight(I, O, later.find((x) => x.number === b.dataset.n)));
   $(".swap-back", el)?.addEventListener("click", () => swapBack(I, O));
 
@@ -814,13 +816,14 @@ async function laterFlights(I, O, who, after) {
     const arr = f.arr != null ? hhmmToStr(f.arr) : "";
     let arrUTC = arr ? localToUTC(O.date, arr, tzD) : new Date(+depUTC + (engine.estBlock(O.origin, O.dest) || O.block) * 60000);
     while (arrUTC <= depUTC) arrUTC = new Date(+arrUTC + 864e5);
+    if (after && arrUTC >= after.depUTC) { out.late = (out.late || 0) + 1; continue; }      // no use to this trip
     if (out.length === SHOW_LATER) { out.more = (out.more || 0) + 1; continue; }
     const r = await engine.score({
       inbound: { carrier: I.carrier, number: I.number, origin: I.origin, dest: I.dest, depUTC: I.depUTC, arrUTC: I.arrUTC, block: I.block },
       outbound: { carrier: O.carrier, number: f.number, origin: O.origin, dest: O.dest, depUTC, block: (arrUTC - depUTC) / 60000 },
       transfer: { seat: I.seat, gates: gatesFor(I.gates), bags: I.bags, tickets: I.tickets, ...who },
     }, { quick: true });
-    out.push({ number: f.number, dep, arr, L, p: r.pMiss, late: !!after && arrUTC >= after.depUTC });
+    out.push({ number: f.number, dep, arr, L, p: r.pMiss });
   }
   return out;
 }
@@ -830,10 +833,10 @@ function laterBlock(O, r, later) {
   const undo = was ? `<button type="button" class="quiet swap-back">Back to ${esc(was.code)}, ${clockTime(was.dep)}</button>` : "";
   const title = `<h3>Later flights to ${esc(O.dest)}</h3>`;
   if (later.length) return `<div class="block later">${title}${undo}<ul>${later.map((x) => {
-    const inner = `<b>${clockTime(x.dep)}</b><span>${esc(O.carrier)} ${esc(x.number)}<small>${x.late ? "too late for your next flight" : `${fmtDur(x.L)} layover`}</small></span><b class="lp">${pct(x.p)}%</b>`;
-    return `<li>${x.late || !x.arr ? `<div class="lrow">${inner}</div>` : `<button type="button" class="lrow" data-n="${esc(x.number)}">${inner}${icon("arrow")}${sr("chance of missing it. Check this flight instead")}</button>`}</li>`;
-  }).join("")}</ul><p class="caption">Your odds of missing each one.${later.some((x) => !x.late && x.arr) ? " Tap to check it instead." : ""}${later.more ? ` ${later.more} more after these.` : ""}</p></div>`;
-  if (r.next?.count) return `<div class="block later">${title}${undo}<div class="board-times">${r.next.times.slice(0, 6).map((t) => `<span>${icon("plane")}${clockTime(t)}</span>`).join("")}${r.next.count > 6 ? `<span>+${r.next.count - 6}</span>` : ""}</div></div>`;
+    const inner = `<b>${clockTime(x.dep)}</b><span>${esc(O.carrier)} ${esc(x.number)}<small>${fmtDur(x.L)} layover</small></span><b class="lp">${pct(x.p)}%</b>`;
+    return `<li>${!x.arr ? `<div class="lrow">${inner}</div>` : `<button type="button" class="lrow" data-n="${esc(x.number)}">${inner}${icon("arrow")}${sr("chance of missing it. Check this flight instead")}</button>`}</li>`;
+  }).join("")}</ul><p class="caption">Your odds of missing each one.${later.some((x) => x.arr) ? " Tap to check it instead." : ""}${later.more ? ` ${later.more} more after these.` : ""}</p></div>`;
+  if (r.next?.count && !later.late) return `<div class="block later">${title}${undo}<div class="board-times">${r.next.times.slice(0, 6).map((t) => `<span>${icon("plane")}${clockTime(t)}</span>`).join("")}${r.next.count > 6 ? `<span>+${r.next.count - 6}</span>` : ""}</div></div>`;
   return undo ? `<div class="block later">${undo}</div>` : "";
 }
 
@@ -873,32 +876,6 @@ function knownTimes(li, est) {
 
 function svg(w, h, label, body) { return `<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(label)}">${body}</svg>`; }
 const chartW = (host) => Math.round(Math.max(300, Math.min(900, host.clientWidth || 640)));
-
-function drawRibbon(host, r) {
-  const W = chartW(host), H = W < 460 ? 230 : 220, m = { l: 40, r: 12, t: 14, b: 34 };
-  const pts = r.needCurve;
-  const xMax = pts[pts.length - 1][0];
-  const top = Math.max(0.1, ...pts.map((p) => p[1]));
-  const step = top > 0.5 ? 0.25 : top > 0.2 ? 0.1 : 0.05;
-  const yMax = Math.min(1, Math.ceil(top / step) * step);
-  const x = (v) => m.l + (v / xMax) * (W - m.l - m.r);
-  const y = (v) => H - m.b - (v / yMax) * (H - m.t - m.b);
-  const q = r.Tq, lo = q[1], hi = q[q.length - 2], med = r.tMedian;
-  const area = `M${x(pts[0][0])},${y(0)} ` + pts.map((p) => `L${x(p[0]).toFixed(1)},${y(p[1]).toFixed(1)}`).join(" ") + ` L${x(xMax)},${y(0)} Z`;
-  const line = pts.map((p, i) => `${i ? "L" : "M"}${x(p[0]).toFixed(1)},${y(p[1]).toFixed(1)}`).join(" ");
-  const ticksX = [];
-  const xs = xMax > 150 || W < 460 ? 30 : 15;
-  for (let v = 0; v <= xMax; v += xs) ticksX.push(`<text x="${x(v)}" y="${H - m.b + 16}" text-anchor="middle" class="axislbl">${v}</text>`);
-  const yt = []; for (let v = 0; v <= yMax + 1e-9; v += step) yt.push(v);
-  const ticksY = yt.map((v) => `<text x="${m.l - 6}" y="${y(v) + 4}" text-anchor="end" class="axislbl">${Math.round(v * 100)}%</text><line x1="${m.l}" x2="${W - m.r}" y1="${y(v)}" y2="${y(v)}" class="grid"/>`);
-  host.innerHTML = svg(W, H, `Chance of missing the flight by minutes you need. You'd usually need ${Math.round(lo)} to ${Math.round(hi)} minutes, and you have ${Math.round(r.L)}. ${pts.filter((p) => p[0] % 30 === 0).map((p) => `${p[0]} minutes, ${pct(p[1])}%`).join("; ")}.`, `
-    ${ticksY.join("")}${ticksX.join("")}<text x="${(m.l + W - m.r) / 2}" y="${H - 2}" text-anchor="middle" class="axislbl">minutes you need, gate to closing door</text>
-    <rect x="${x(lo)}" y="${m.t}" width="${Math.max(2, x(hi) - x(lo))}" height="${H - m.t - m.b}" fill="${C.route}" opacity="0.14"/>
-    <path d="${area}" fill="${C.quiet}" opacity="0.25"/><path d="${line}" fill="none" stroke="${C.ink}" stroke-width="2.5"/>
-    <line x1="${x(med)}" x2="${x(med)}" y1="${m.t}" y2="${H - m.b}" stroke="${C.route}" stroke-width="2"/>
-    <text class="axislbl strong" x="${x(med) + 5}" y="${m.t + 12}">you ~${Math.round(med)} min</text>
-    ${r.L <= xMax ? `<line x1="${x(r.L)}" x2="${x(r.L)}" y1="${m.t}" y2="${H - m.b}" stroke="${C.ink}" stroke-dasharray="4 3"/><text class="axislbl" x="${x(r.L) - 5}" y="${m.t + 26}" text-anchor="end">layover ${Math.round(r.L)}</text>` : ""}`);
-}
 
 function drawCurve(host, r) {
   const W = chartW(host), H = 170, m = { l: 40, r: 12, t: 12, b: 32 };

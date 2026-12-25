@@ -337,9 +337,7 @@ export class Engine {
     const pFloor = mixed({ ...f, L: L_MAX, dep_hr_out: (arrL.hr + L_MAX / 60) % 24 }, [T_MIN]);
     const pNoWx = pAt(withWx(f, null, null), Tq);
 
-    // risk vs. minutes needed (the "ribbon") and vs. layover length
-    const needCurve = [];
-    for (let T = 5; T <= Math.min(240, Math.max(60, L + 30)); T += 5) needCurve.push([T, mixed(f, [T])]);
+    // risk vs. layover length
     const layoverCurve = [];
     for (let LL = 30; LL <= 300; LL += 10) {
       layoverCurve.push([LL, mixed({ ...f, L: LL, dep_hr_out: (arrL.hr + LL / 60) % 24 }, Tq)]);
@@ -363,22 +361,13 @@ export class Engine {
     const next = this.laterFlights(O.carrier, hub, O.dest, depL.hr);
 
     let confidence = "high";
-    const notes = [];
-    for (const leg of [conn.inbound, conn.outbound]) {
-      if (DEFUNCT[leg.carrier]) notes.push(`${DEFUNCT[leg.carrier]} Its history isn't used.`);
-      if (CARRIER_ALIAS[leg.carrier]) notes.push(`${leg.carrier} flights are scored as part of the ${CARRIER_ALIAS[leg.carrier]} network since the merger.`);
-    }
-    if (!inKnown) notes.push(`${I.carrier}${I.number || ""} from ${I.origin} isn't in the US on-time data, so its delay risk comes from ${orgS.src === "est" ? "regional estimates" : orgS.src === "euro" ? "estimates from EUROCONTROL delay data" : "measured airport punctuality"} and the airline's record.`);
-    if (!outKnown) notes.push(`The onward flight to ${O.dest} isn't in the US on-time data; its departure punctuality is modelled from ${hub}'s overall record.`);
-    if (!useA) notes.push(`${hub} is outside the US, so the score uses the portable model (validated on US data with airport-level punctuality only).`);
-    if (inKnown && !inFl?.n) notes.push(`No recent history for ${I.carrier}${I.number}; using the ${I.origin}–${hub} route record.`);
     if (!inKnown || !outKnown) confidence = "medium";
     if (!useA || hubS.src === "est" || orgS.src === "est") confidence = useA ? "medium" : "lower";
 
     return {
       pMiss, pFloor, pNoWx, pCx, L, Tq, transferSteps: tt.steps, tMedian: tt.samples[Math.floor(tt.samples.length / 2)],
-      needCurve, layoverCurve, factors, next, weather: { hub: wh, origin: wo, raw: this.wx?.stations?.[hub] },
-      nas: this.alertsAt(hub, I.arrUTC), model: useA ? "A" : "B", confidence, notes, features: f,
+      layoverCurve, factors, next, weather: { hub: wh, origin: wo, raw: this.wx?.stations?.[hub] },
+      nas: this.alertsAt(hub, I.arrUTC), model: useA ? "A" : "B", confidence, features: f,
     };
   }
 

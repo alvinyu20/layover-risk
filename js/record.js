@@ -17,7 +17,7 @@ try {
   const pc = (v) => Math.round(v * 100);
   $("#rec").innerHTML = `
     <section class="rec-top"><div><span>We said</span><b>${P(s)}</b></div><div><span>It happened</span><b>${P(h)}</b></div>
-      <p><strong>${verdict[0]}</strong>${verdict[1]} ${M.length === 1 ? "That's one month, so don't read too much into it yet." : `${M.length} months graded.`}</p></section>
+      <p><strong>${verdict[0]}</strong>${verdict[1]} ${M.length === 1 ? `That's ${esc(name(M[0].month))} only, so don't read too much into it yet.` : `${M.length} months graded.`}</p></section>
     <h2>When we said…</h2>
     <div class="rec-key"><span><i class="said"></i>average odds we gave</span><span><i></i>happened less often</span><span><i class="bad"></i>happened more often</span></div>
     <ul class="rec-rows">${rows.map((r) => {
@@ -26,17 +26,14 @@ try {
         <span class="trk" role="img" aria-label="Said ${P(r.s)}, happened ${P(r.h)}"><i class="gap" style="left:${x(Math.min(r.s, r.h))}%;width:${x(Math.abs(r.s - r.h))}%;background:${col}"></i><i class="said" style="left:${x(r.s)}%"></i><i style="left:${x(r.h)}%;background:${col}"></i></span>
         <span class="nums"><b>${P(r.h)}</b> missed<br>${num(r.n)} trips</span></li>`;
     }).join("")}</ul>
-    <h2>Month by month</h2>
+    ${M.length > 1 ? `<h2>Month by month</h2>
     <table class="rec-months"><thead><tr><th>Month</th><th>We said</th><th>Happened</th><th>Connections</th></tr></thead><tbody>${[...M].reverse().map((m) =>
-      `<tr><td>${esc(name(m.month))}</td><td><b>${P(m.said)}</b></td><td><b>${P(m.happened)}</b></td><td>${num(m.n)}</td></tr>`).join("")}</tbody></table>
+      `<tr><td>${esc(name(m.month))}</td><td><b>${P(m.said)}</b></td><td><b>${P(m.happened)}</b></td><td>${num(m.n)}</td></tr>`).join("")}</tbody></table>` : ""}
     <h2>Good to know</h2>
     <ul class="rec-notes">
-      <li>US flights only. We don't have flight-by-flight results for other countries every month, so international odds aren't graded here.</li>
-      <li>The delays and cancellations are real. How long each person needs to change planes isn't recorded, so that part is still our estimate.</li>
-      <li>These are odds given weeks ahead, without a weather forecast.</li>
-      <li>One stormy or calm month can swing the result. The pattern over many months matters more.</li>
+      <li>US flights only. We don't get flight-by-flight results for other countries every month.</li>
+      <li>The delays and cancellations are real. The time each person needs to change planes is still our estimate, and these odds were given without a weather forecast.</li>
       ${M.some((m) => !m.ahead) ? `<li>${M.filter((m) => !m.ahead).map((m) => esc(name(m.month))).join(" and ")}: graded afterwards, with a version trained only on earlier months. From January 2027, the odds are fixed before the month starts.</li>` : ""}
-      <li>A new month is added about seven weeks after it ends, when the US flight data comes out. Past results are never changed.</li>
     </ul>`;
 } catch (e) {
   console.error(e);
