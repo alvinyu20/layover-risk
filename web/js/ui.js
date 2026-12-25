@@ -105,7 +105,7 @@ export function nav(active) {
   const el = document.createElement("header");
   el.className = "nav";
   el.innerHTML = `<a class="brand" href="index.html">${icon("plane", "brand-ic")}<span>Layover Risk</span></a>
-    <nav aria-label="Main"><a href="index.html" ${active === "check" ? 'aria-current="page"' : ""}>${icon("route")}<span>Check<span class="wide"> a connection</span></span></a>
+    <nav aria-label="Main"><a href="index.html" ${active === "check" ? 'aria-current="page"' : ""}>${icon("route")}<span>Check<span class="wide"> my layover</span></span></a>
     <a href="airports.html" ${active === "airports" ? 'aria-current="page"' : ""}>${icon("globe")}<span>Airports</span></a>
     <a href="record.html" ${active === "record" ? 'aria-current="page"' : ""}>${icon("trend")}<span>Track record</span></a></nav>`;
   document.body.prepend(el);

@@ -138,7 +138,7 @@ BTS refuses connections from cloud servers, so downloads run on Alvin's computer
 - Maps run edge to edge behind the headline: `WorldMap({fill: true})` takes its height from CSS, `view(box, animate, inset)` keeps the route clear
   of text, `placeLabels()` keeps labels off the route lines. Charts are grey with one coloured bar (magenta worst, blue best).
 - Clock times go through `clockTime()` (the device's own 12 h or 24 h). Section headings have no icons; board titles do.
-- The header is static HTML in all four pages (change all four). Tapping an airport code grows it into the airport page's headline
+- The header is static HTML in all five pages (change all five; `how.html` is "How it works", linked from the footers). Tapping an airport code grows it into the airport page's headline
   through cross-page view transitions; `airport.html` writes the code before any data loads so that works.
 - Visual style (verified in `style.css`/`ui.js`): paper grey, ink, one sign yellow (`--sign`);
   blue = better than average, magenta = worse; Barlow Condensed + Atkinson Hyperlegible; icons and
@@ -175,6 +175,10 @@ BTS refuses connections from cloud servers, so downloads run on Alvin's computer
   end, never the example) and links (`#trip=…`, after the # so it isn't sent to the server; never includes the "You" choices). `engine.laterOnDay()` finds
   the airline's later flights and `score(conn, {quick: true})` their odds; tapping one swaps it in (`swapFlight`). `jumpBar()` in `ui.js` builds the section bar
   from `data-jump`. Menu has words on phones. Not picked: starred airports.
+- First-timer fixes (2026-12-24, list approved by Alvin): an untouched flight card shows only number and date (`shorten()`, `.is-short`); `showError(msg, field)` moves the message
+  next to its field; "Check my layover" is the one name for the main action; phones show four top 10 lists (`FIRST`) and a "Show all" button; airlines in `DEFUNCT` aren't listed;
+  `how.html` explains the score in plain words and must agree with METHODOLOGY; link previews are the `og:` tags in each page plus `web/icons/preview.png`, drawn from the
+  real first screen by `scripts/make_preview.py` (no `og:url`: it would drop `?code=` and `#trip=` from shared links). Not picked: removing live weather from the site's description.
 - No API keys and nothing paid. Alvin ruled out paid lookups on 2026-12-21 (from chats).
 
 - UI refresh (2026-12-22, ideas picked by Alvin): tickets, folding form, timeline, full-width maps, reveal, page transitions, share card,

@@ -14,11 +14,20 @@
   <link rel="manifest" href="manifest.webmanifest">
   <meta name="theme-color" content="#EEF1F3">
   <meta name="apple-mobile-web-app-title" content="Layover Risk">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Layover Risk">
+  <meta property="og:title" content="Is your layover long enough?">
+  <meta property="og:description" content="Enter your flights and see your chance of missing the next one. Free, no sign-up.">
+  <meta property="og:image" content="https://alvinyu20.github.io/layover-risk/icons/preview.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Is your layover long enough? A map of Seattle to Boston through Chicago, with an example chance of missing the flight.">
+  <meta name="twitter:card" content="summary_large_image">
 </head>
 <body class="page-home">
   <a class="skip" href="#main">Skip to main content</a>
   <header class="nav"><a class="brand" href="index.html"><svg class="ic brand-ic" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15.5 13.5 11V5.5a1.5 1.5 0 0 0-3 0V11L3 15.5V17l7.5-2.3V19L8.5 20.5V22l3.5-1 3.5 1v-1.5L13.5 19v-4.3L21 17z"/></svg><span>Layover Risk</span></a>
-    <nav aria-label="Main"><a href="index.html" aria-current="page"><svg class="ic " viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="18" r="2"/><circle cx="19" cy="6" r="2"/><path d="M7 17c6-1 8-5 10.5-9.5"/></svg><span>Check<span class="wide"> a connection</span></span></a>
+    <nav aria-label="Main"><a href="index.html" aria-current="page"><svg class="ic " viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="18" r="2"/><circle cx="19" cy="6" r="2"/><path d="M7 17c6-1 8-5 10.5-9.5"/></svg><span>Check<span class="wide"> my layover</span></span></a>
     <a href="airports.html"><svg class="ic " viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg><span>Airports</span></a>
     <a href="record.html"><svg class="ic " viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8M15 7h6v6"/></svg><span>Track record</span></a></nav></header>
   <main class="home" id="main" tabindex="-1">
@@ -39,9 +48,10 @@
     <section class="itinerary" aria-labelledby="it-h">
       <div class="recent" id="recent" hidden></div>
       <h2 id="it-h" tabindex="-1">Your flights</h2>
+      <p class="hint form-hint">Flight number and date are usually enough. We'll fill in what we can.</p>
       <form id="trip" novalidate>
         <div class="trip-head">
-          <label class="start"><span>Starting from</span><input name="start" list="apt-list" placeholder="SEA" maxlength="3" autocomplete="off" spellcheck="false" autocapitalize="characters"></label>
+          <label class="start"><span>Starting from</span><input name="start" list="apt-list" placeholder="Airport" maxlength="3" autocomplete="off" spellcheck="false" autocapitalize="characters"></label>
           <button type="button" id="paste-open" class="chip-btn" aria-expanded="false"></button>
         </div>
         <div id="paste" class="paste" hidden>
@@ -65,7 +75,7 @@
         </fieldset>
         <div class="go-bar">
           <p id="form-error" class="error" role="alert" hidden></p>
-          <button type="submit" class="primary" id="go">Check my connections</button>
+          <button type="submit" class="primary" id="go">Check my layover</button>
         </div>
       </form>
     </section>
@@ -76,7 +86,7 @@
 
   <footer class="colophon">
     <p id="data-status">Loading flight data…</p>
-    <p class="links"><a href="record.html">Track record: how the odds have turned out</a><br><a href="https://github.com/alvinyu20/layover-risk/blob/main/docs/METHODOLOGY.md">How the score works</a></p>
+    <p class="links"><a href="record.html">Track record: how the odds have turned out</a><br><a href="how.html">How the score works</a></p>
     <p class="fine">Flight times worldwide are estimated from <a href="https://www.adsb.lol/">adsb.lol</a> tracking data, under the <a href="https://opendatacommons.org/licenses/odbl/1-0/">Open Database License</a>.</p>
     <p class="fine">An estimate, not a guarantee. Airlines may hold or rebook flights; always check your airline's app on the day.</p>
   </footer>
@@ -96,7 +106,7 @@
       <div class="leg-route">
         <span class="f-from"><span>From</span> <span class="apt-from"></span></span>
         <span class="rt-line" aria-hidden="true"></span>
-        <label class="f-dest"><span>To</span><input name="dest" list="apt-list" placeholder="BOS" maxlength="3" autocomplete="off" spellcheck="false" autocapitalize="characters"></label>
+        <label class="f-dest"><span>To</span><input name="dest" list="apt-list" placeholder="Airport" maxlength="3" autocomplete="off" spellcheck="false" autocapitalize="characters"></label>
         <label class="f-dep"><span>Departs</span><input name="dep" type="time"></label>
         <label class="f-arr"><span>Arrives <b class="plus" hidden></b></span><input name="arr" type="time"></label>
       </div>

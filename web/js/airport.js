@@ -1,3 +1,4 @@
+import { DEFUNCT } from "./engine.js";
 import { nav, jumpBar, icon, grade, getJSON, divColor, pct, num, esc, tip, openAirport, $, C, CARRIER_NAMES } from "./ui.js";
 import { WorldMap, boundsFor } from "./map.js";
 import { delayClock, lineChart, strip, monthBars } from "./charts.js";
@@ -125,7 +126,7 @@ if (!a) {
       $("#wxyear").innerHTML = items.map(([ic, l, , tot], i) => `<div class="wxm">${icon(ic)}<span class="wxm-v">${num(tot)}<small> h/yr</small></span><span class="wxm-l">${l}</span><div id="wxm${i}"></div></div>`).join("");
       items.forEach(([, , vals], i) => monthBars($(`#wxm${i}`), vals, { name: `Hours of ${items[i][1]} by month` }));
     } else $("#wxyear").innerHTML = `<p class="hint">No weather history for this airport.</p>`;
-    $("#carriers").innerHTML = (a.carriers || []).map(([m, sh], i) => `<li><span class="al-name">${esc(CARRIER_NAMES[m] || m)}</span><span class="bar"><i style="width:${(sh * 100).toFixed(0)}%;background:${i ? C.quiet : C.route}"></i></span><span class="v">${pct(sh)}</span></li>`).join("");
+    $("#carriers").innerHTML = (a.carriers || []).filter(([m]) => !DEFUNCT[m]).map(([m, sh], i) => `<li><span class="al-name">${esc(CARRIER_NAMES[m] || m)}</span><span class="bar"><i style="width:${(sh * 100).toFixed(0)}%;background:${i ? C.quiet : C.route}"></i></span><span class="v">${pct(sh)}</span></li>`).join("");
   } else {
     const walkR = a.walk || [6, 12, 22];
     const steps = [["plane", "off the plane", [3, 9, 20]], a.pp && ["passport", "passport check", a.pp], a.xsec && a.xsec !== "none" && ["shield", a.xsec === "all" ? "transfer security" : "security*", [6, 12, 30]],

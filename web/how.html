@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>How it works · Layover Risk</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&family=Barlow+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="theme-color" content="#EEF1F3">
+  <meta name="apple-mobile-web-app-title" content="Layover Risk">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Layover Risk">
+  <meta property="og:title" content="How Layover Risk works">
+  <meta property="og:description" content="Real flights, the time you need, and what could go wrong.">
+  <meta property="og:image" content="https://alvinyu20.github.io/layover-risk/icons/preview.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Is your layover long enough? A map of Seattle to Boston through Chicago, with an example chance of missing the flight.">
+  <meta name="twitter:card" content="summary_large_image">
+</head>
+<body class="page-record page-how">
+  <a class="skip" href="#how">Skip to main content</a>
+  <header class="nav"><a class="brand" href="index.html"><svg class="ic brand-ic" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15.5 13.5 11V5.5a1.5 1.5 0 0 0-3 0V11L3 15.5V17l7.5-2.3V19L8.5 20.5V22l3.5-1 3.5 1v-1.5L13.5 19v-4.3L21 17z"/></svg><span>Layover Risk</span></a>
+    <nav aria-label="Main"><a href="index.html"><svg class="ic " viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="18" r="2"/><circle cx="19" cy="6" r="2"/><path d="M7 17c6-1 8-5 10.5-9.5"/></svg><span>Check<span class="wide"> my layover</span></span></a>
+    <a href="airports.html"><svg class="ic " viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg><span>Airports</span></a>
+    <a href="record.html"><svg class="ic " viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8M15 7h6v6"/></svg><span>Track record</span></a></nav></header>
+  <main id="how" tabindex="-1">
+    <h1>How it works</h1>
+    <p class="lede">The score is your chance of not being on your planned next flight, because the first one is cancelled, diverted or lands too late.</p>
+
+    <ol class="how-steps">
+      <li><span data-ic="plane"></span><div><h2>We learn from real flights</h2><p>About 17 million connections, built from real US flights, show which ones worked and which were missed.</p></div></li>
+      <li><span data-ic="walk"></span><div><h2>We estimate the time you need</h2><p>Getting off, walking, passports, security and boarding, for your airport and for you.</p></div></li>
+      <li><span data-ic="clock"></span><div><h2>We compare it with your layover</h2><p>Then we allow for what tends to go wrong with flights like yours.</p></div></li>
+    </ol>
+    <div class="tl how-tl" role="img" aria-label="An example layover: 10 minutes off the plane, 11 minutes walking, 52 minutes spare, 11 minutes boarding.">
+      <div class="tl-ends"><span>land</span><span>depart</span></div>
+      <div class="tl-bar"><i style="flex:10 0 0"><span data-ic="plane"></span></i><i style="flex:11 0 0"><span data-ic="walk"></span></i><i class="spare" style="flex:52 0 0"><b>52 min spare</b></i><i class="door" style="flex:11 0 0"><span data-ic="door"></span></i></div>
+    </div>
+
+    <h2>What moves the odds</h2>
+    <ul class="how-grid">
+      <li><span data-ic="layers"></span><b>Spare time</b>Matters more than everything else together.</li>
+      <li><span data-ic="clock"></span><b>Time of day</b>Delays build up, so mornings are safest.</li>
+      <li><span data-ic="tower"></span><b>Airport</b>Some run late more often.</li>
+      <li><span data-ic="plane"></span><b>Your flights</b>How they've done over the last three months.</li>
+      <li><span data-ic="clear"></span><b>Season</b>Summer storms, winter snow, busy holidays.</li>
+      <li><span data-ic="storm"></span><b>Weather</b>A forecast counts from about 30 hours before, when we have one.</li>
+    </ul>
+
+    <h2>How far to trust it</h2>
+    <ul class="rec-notes">
+      <li>We check our odds against what flights really did. See the <a href="record.html">track record</a>.</li>
+      <li>US connections are the strongest. Abroad we mostly know how punctual an airport is, not each flight, so those odds are rougher.</li>
+      <li>The time you need is our estimate. Nobody publishes how long people really take.</li>
+      <li>Flight times we fill in are estimates too, so check them against your booking.</li>
+      <li>Airlines sometimes hold a flight for connecting passengers. We can't see that coming.</li>
+    </ul>
+
+    <h2 id="grades">Airport grades</h2>
+    <ul class="rec-notes">
+      <li><b>Transfers.</b> In the US, how often a 1-hour connection is missed. Elsewhere, the shortest connection airlines will sell. That makes the two hard to compare.</li>
+      <li><b>Comfort.</b> How passengers rated the airport in the <a href="https://www.airhelp.com/en-int/airhelp-score/">AirHelp Score 2026</a> survey.</li>
+      <li>Grades describe the airport in general. They don't change your odds.</li>
+    </ul>
+
+    <h2 id="data">Where the data comes from</h2>
+    <ul class="rec-notes">
+      <li><b>US flights:</b> the <a href="https://www.transtats.bts.gov/">Bureau of Transportation Statistics</a>.</li>
+      <li><b>Other countries:</b> the <a href="https://www.caa.co.uk/data-and-analysis/uk-aviation-market/flight-punctuality/">UK CAA</a>, <a href="https://ansperformance.eu/data/">EUROCONTROL</a>, <a href="https://www.aci-europe.org/">ACI EUROPE</a>, Brazil's <a href="https://sistemas.anac.gov.br/dadosabertos/">ANAC</a> and published punctuality reports. Where there's nothing better, an estimate for the region.</li>
+      <li><b>Flight times:</b> aircraft tracked last week by <a href="https://www.adsb.lol/">adsb.lol</a> volunteers, under the <a href="https://opendatacommons.org/licenses/odbl/1-0/">Open Database License</a>.</li>
+      <li><b>Weather:</b> <a href="https://aviationweather.gov/">aviationweather.gov</a> and the <a href="https://mesonet.agron.iastate.edu/">Iowa Environmental Mesonet</a>.</li>
+    </ul>
+    <p class="how-more"><a href="https://github.com/alvinyu20/layover-risk/blob/main/docs/METHODOLOGY.md">Read the full method, with every test and its results</a></p>
+  </main>
+  <footer class="colophon">
+    <p class="links"><a href="index.html">Check my layover</a></p>
+  </footer>
+  <script type="module">
+    import { icon, $$ } from "./js/ui.js";
+    for (const e of $$("[data-ic]")) e.outerHTML = icon(e.dataset.ic);
+  </script>
+</body>
+</html>
