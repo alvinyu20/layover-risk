@@ -104,6 +104,7 @@ print(kind, js("return navigator.userAgent"), js("return [innerWidth, innerHeigh
 d.get(base + "/airports.html")
 wait("document.querySelector('.board')", "airports: lists drawn")
 wait("document.querySelectorAll('.dots circle').length > 300", "airports: map drawn")
+check(js("return getComputedStyle(document.querySelector('.map .dots circle')).transitionDuration.split(',').every(t => parseFloat(t) === 0)"), "map dots are the right size at once, not shrinking into place")
 seen = {}
 for r in ("na", "eu", "as", "me", "oc", "la", "world"):
     b = d.find_element(By.CSS_SELECTOR, f".regions [data-r={r}]")
