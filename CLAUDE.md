@@ -73,7 +73,7 @@ site's international data without raw/models.
 Flight times: `export_flight_times.py fetch <work>` (compiles `adsb_events.cpp`, needs zlib) then
 `build <work> --web ../web` -> `web/data/times/<IATA>.json` (`{number: {"LHR-SEA": [dep, arr, weekdays,
 days seen, 1 if "probably"]}}`, local minutes, estimated). `taxi_out.json` = BTS median taxi-out. `test_lookup.mjs` checks it.
-`test_booking.mjs` tests `web/js/booking.js` (paste parser); `test_trips.mjs` tests `web/js/trips.js` (saved trips and links).
+`test_booking.mjs` tests `web/js/booking.js` (paste parser); `test_trips.mjs` tests `web/js/trips.js` (saved trips and links); `test_arrive.mjs` tests `web/js/arrive.js` (arrival odds).
 Other: `common.py` (time zones, holidays, aggregates), `experiments.py` (rolling-origin experiments
 -> `docs/rolling_experiments.json`), `build_map.mjs` (one-off: `web/data/world.json`),
 `intl_data.json` (hand-curated: 125 international hubs, carriers, Schengen, US CBP/preclearance rules,
@@ -183,6 +183,12 @@ BTS refuses connections from cloud servers, so downloads run on Alvin's computer
   next one (an alert says so if none is left), the Airports page's fact tiles and "US" tags (one line under the heading instead), the comfort chart where it only counted grades
   (they're on a curve), the airport page's 1 h connection and source tiles. The track record's month table waits for a second month. Estimates must still be labelled as such:
   airports with no monthly chart carry a "Source:" line. Kept by choice: the weather box when there's no forecast, the comfort grade on the result, the "Busiest" list.
+- **The result leads with arriving, not missing** (2026-12-25, Alvin picked this and the ticket question; it replaced "x% would miss"): the big number is `outcome().planned` in
+  `js/arrive.js` = on the planned flight and it isn't cancelled. `ladder()` shows what happens otherwise: later that day, overnight wait (a range, because free seats aren't
+  known), or a new ticket when `tickets` is "separate". The miss score and cancellation odds sit under "What could go wrong". The model, the track record and the odds on later
+  flights still speak of missing. "Booked on: one ticket / separate tickets" is always visible between two flights. The overnight range is untested against real outcomes, and only given when `laterOnDay().complete`
+  (US schedule): tracked flights miss too many abroad (LH FRA-MUC: 2 of about 17) to say that no flight is left.
+  Also suggested, not picked yet: comparing options with a price box, source-checking the hub rules.
 - No API keys and nothing paid. Alvin ruled out paid lookups on 2026-12-21 (from chats).
 
 - UI refresh (2026-12-22, ideas picked by Alvin): tickets, folding form, timeline, full-width maps, reveal, page transitions, share card,

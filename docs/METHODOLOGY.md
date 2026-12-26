@@ -2,7 +2,11 @@
 
 ## What the number means
 
-The score is the probability that you will **not be on your planned onward flight** because:
+The headline is the chance you **arrive as planned**: you're on your planned onward flight and it operates. It's
+(1 − chance of missing it) × (1 − chance it's cancelled), treating the two as independent. The onward flight can still run late;
+that isn't counted. What happens otherwise is under "If it doesn't go to plan" below.
+
+The main ingredient is the **miss score**, the probability that you will not be on your planned onward flight because:
 
 - your inbound flight is cancelled or diverted, or
 - it arrives too late for you to get from its gate to the onward flight's door before the door closes.
@@ -10,8 +14,25 @@ The score is the probability that you will **not be on your planned onward fligh
 "Too late" accounts for the onward flight's own punctuality. When the onward flight is also late,
 your connection gets easier; when it pushes back early, it gets harder.
 
-The chance that the **onward flight itself is cancelled** is shown separately. That risk exists
-whatever your layover, and it gets you rebooked rather than stranded mid-connection.
+The chance that the **onward flight itself is cancelled** has its own model (C) and is listed next to the miss score.
+
+Everything under "Accuracy" and "Track record" is about the miss score.
+
+### If it doesn't go to plan
+
+`web/js/arrive.js` works through the same airline's later flights that day (see "Later flights"), each with its own miss and
+cancellation odds. Whoever would miss a later flight is assumed to have missed every earlier one too.
+
+- **Overnight wait, low end:** every later flight has a free seat, so only those too late for the last one wait, plus those whose
+  later flight is cancelled as well.
+- **Overnight wait, high end:** no later flight has a seat, so everyone who isn't on the planned flight waits.
+- **Later that day, at most:** the difference between the two.
+
+Seats aren't published for free, so the site shows the range and doesn't guess a point in it. It leaves out other airlines, other
+routes and flights just after midnight, which make the real outcome better, and flights missing from our data can do the same. The range is only given for routes in the US
+schedule. Elsewhere the list comes from tracked flights and is often partial (two of Lufthansa's Frankfurt–Munich flights in the December 2026
+data), so the site gives one figure for "later that day, or overnight" and makes no claim about which. Before a further connection, "later" means a later flight that still makes the next one. On separate
+tickets nobody has to rebook you, so a miss counts as buying a new ticket. **These ranges haven't been tested against real outcomes.**
 
 ## Data
 
@@ -252,7 +273,7 @@ out of departures operated.
 
 ## Later flights
 
-The result lists the same airline's later flights that day, each with its own odds. They come from flights tracked last week on that weekday, or
+The result lists the same airline's later flights that day, each with its own odds of being missed. They come from flights tracked last week on that weekday, or
 from the last US schedule where none were tracked. Each is scored like the trip itself, except that a gate area you gave for your own flight isn't
 assumed for another one. The list can miss flights: tracking has gaps, other airlines and codeshares aren't included, and schedules change.
 

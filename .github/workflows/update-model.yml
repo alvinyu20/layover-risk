@@ -121,6 +121,7 @@ jobs:
           fi
           node test_booking.mjs
           node test_trips.mjs
+          node test_arrive.mjs
 
       - name: Quality gate
         working-directory: pipeline
