@@ -421,7 +421,7 @@ input[name=code] { font-family: var(--cond); font-weight: 700; font-size: 1.55re
 .map svg:active { cursor: grabbing; }
 .map .land { fill: var(--land, #DCE2E7); }
 .map .borders { fill: none; stroke: var(--paper); stroke-width: 0.5; vector-effect: non-scaling-stroke; }
-.map .dots circle { cursor: pointer; transition: r .15s; }
+.map .dots circle { cursor: pointer; }      /* no transition on r: dots are drawn, then scaled, and would visibly shrink */
 .map .dots circle:hover { stroke: var(--ink) !important; }
 .map .dots circle.off { opacity: 0.18; pointer-events: none; }
 .map .dots circle.here { fill: var(--sign) !important; stroke: var(--ink) !important; }
