@@ -205,6 +205,7 @@ input[name=code] { font-family: var(--cond); font-weight: 700; font-size: 1.55re
 .stop-opts { background: var(--white); border-radius: 6px; padding: var(--s3) var(--s4); display: grid; gap: var(--s2); }
 .stop-opts[hidden] { display: none; }
 .seg { display: grid; grid-template-columns: 6.2rem minmax(0, 1fr); gap: var(--s2); align-items: center; }
+.seg-ask { grid-template-columns: auto minmax(0, 1fr); column-gap: var(--s3); } @media (max-width: 520px) { .seg-ask .ic { display: none; } }
 .seg-l { display: flex; align-items: center; gap: 0.35rem; font-size: 0.86rem; color: var(--mute); }
 .seg-o { display: flex; flex-wrap: wrap; gap: 0.3rem; }
 .seg-o label { display: block; }
@@ -280,8 +281,6 @@ input[name=code] { font-family: var(--cond); font-weight: 700; font-size: 1.55re
   padding: var(--s5) var(--s5) var(--s4);
 }
 .sign .apt { font-family: var(--cond); font-weight: 700; font-size: 1.6rem; grid-column: 1 / -1; line-height: 1; margin-bottom: var(--s3); }
-.sign .apt a { color: var(--ink); text-decoration: none; border-bottom: 2px solid rgba(26,35,48,.35); }
-.sign .apt a:hover { border-color: var(--ink); }
 .sign .apt span { font-weight: 500; }
 .sign .pct { font-family: var(--cond); font-weight: 700; font-size: clamp(6rem, 9vw, 8.4rem); line-height: 0.85; letter-spacing: -0.02em; }
 .flap { display: inline-block; }
@@ -291,6 +290,18 @@ input[name=code] { font-family: var(--cond); font-weight: 700; font-size: 1.55re
 .sign .pct small { font-size: 0.45em; letter-spacing: 0; }
 .sign .what { font-size: 1.05rem; padding-bottom: 0.4rem; }
 .sign .what b { display: block; font-size: 1.25rem; font-family: var(--cond); }
+.sign .what a { color: var(--ink); font-weight: 700; text-underline-offset: 2px; }
+.ladder { grid-column: 1 / -1; margin-top: var(--s4); }
+.ld-bar { display: flex; gap: 2px; height: 0.9rem; border-radius: 4px; overflow: hidden; }
+.ld-bar i { min-width: 3px; } .ladder .ok { background: var(--ink); } .ladder .night { background: var(--miss); }
+.ladder .either { background: repeating-linear-gradient(135deg, var(--ink) 0 2px, var(--white) 2px 5px); }
+.ladder ul { list-style: none; margin: var(--s2) 0 0; padding: 0; }
+.ladder li { display: grid; grid-template-columns: 0.9rem 1fr auto; gap: 0 var(--s2); align-items: baseline; padding: 0.3rem 0; line-height: 1.25; }
+.ladder li > i { width: 0.9rem; height: 0.9rem; border-radius: 3px; align-self: start; margin-top: 0.2rem; }
+.ladder li small { display: inline-block; font-size: 0.9rem; } .ladder li b { font-family: var(--cond); font-size: 1.35rem; line-height: 1; white-space: nowrap; }
+.why ul { list-style: none; margin: 0; padding: 0; } .why li { display: grid; grid-template-columns: 1.2rem 3.4rem 1fr; gap: var(--s2); align-items: baseline; padding: 0.3rem 0; }
+.why .ic { width: 1.2rem; height: 1.2rem; color: var(--mute); align-self: start; margin-top: 0.15rem; } .why b { font-family: var(--cond); font-size: 1.35rem; line-height: 1; }
+.why small { display: block; color: var(--mute); font-size: 0.9rem; }
 .sign .meta { grid-column: 1 / -1; display: flex; gap: var(--s2) var(--s5); flex-wrap: wrap; font-size: 0.9rem; margin-top: var(--s3); border-top: 2px solid rgba(26,35,48,.25); padding-top: var(--s2); }
 .sign .meta span { display: inline-flex; align-items: center; gap: 0.35rem; }
 
@@ -317,7 +328,6 @@ input[name=code] { font-family: var(--cond); font-weight: 700; font-size: 1.55re
 .board-times .ic { width: 0.95rem; height: 0.95rem; opacity: .7; }
 .miss p, .wx p { margin: var(--s2) 0 0; display: flex; gap: 0.4rem; align-items: center; }
 .lastf { font-weight: 700; }
-.cx { color: var(--mute); font-size: 0.92rem; }
 .wxnow { font-size: 0.95rem; flex-wrap: wrap; }
 .wxnow .ic { width: 1.8rem; height: 1.8rem; color: var(--ink); }
 .wxnow b { font-family: var(--cond); font-size: 1.3rem; }
@@ -360,7 +370,7 @@ input[name=code] { font-family: var(--cond); font-weight: 700; font-size: 1.55re
   .paste, .paste-msg { margin-left: 0; }
   .chip-btn .wide { display: none; }
   .paste textarea { font-size: 1rem; }
-  .seg { grid-template-columns: 1fr; gap: 0.3rem; }
+  .seg:not(.seg-ask) { grid-template-columns: 1fr; gap: 0.3rem; }
   .traveller, .leg-actions { margin-left: 0; }
   .drivers li { grid-template-columns: 1.2rem minmax(0, 1fr) 5.5rem 2.7rem; gap: var(--s2); }
   .drivers .dl { font-size: 0.92rem; line-height: 1.25; }
@@ -669,7 +679,7 @@ input[name=code] { font-family: var(--cond); font-weight: 700; font-size: 1.55re
   .leg-actions .quiet, .paste-actions .quiet, .more-btn { display: inline-flex; align-items: center; }
   .seg-o span { display: flex; align-items: center; min-height: 2.75rem; }
   .sign .hubg { align-items: center; margin-top: 0; }
-  .sign .apt a { position: relative; } .sign .apt a::after { content: ""; position: absolute; inset: -0.5rem -0.6rem; }
+  .sign .what a { position: relative; } .sign .what a::after { content: ""; position: absolute; inset: -0.8rem -0.6rem; }
   /* the whole row opens the airport */
   .board li, .airlines li { position: relative; min-height: 2.75rem; }
   .board li a::after { content: ""; position: absolute; inset: 0; }

@@ -20,7 +20,7 @@
   <meta property="og:image" content="https://alvinyu20.github.io/layover-risk/icons/preview.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="Is your layover long enough? A map of Seattle to Boston through Chicago, with an example chance of missing the flight.">
+  <meta property="og:image:alt" content="Is your layover long enough? A map of Seattle to Boston through Chicago, with an example chance of arriving as planned.">
   <meta name="twitter:card" content="summary_large_image">
 </head>
 <body class="page-record page-how">
@@ -31,7 +31,7 @@
     <a href="record.html"><svg class="ic " viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8M15 7h6v6"/></svg><span>Track record</span></a></nav></header>
   <main id="how" tabindex="-1">
     <h1>How it works</h1>
-    <p class="lede">The score is your chance of not being on your planned next flight, because the first one is cancelled, diverted or lands too late.</p>
+    <p class="lede">The big number is your chance of arriving as planned: you make your next flight, and it isn't cancelled. Below it is what happens if you don't.</p>
 
     <ol class="how-steps">
       <li><span data-ic="plane"></span><div><h2>We learn from real flights</h2><p>About 17 million connections, built from real US flights, show which ones worked and which were missed.</p></div></li>
@@ -42,6 +42,14 @@
       <div class="tl-ends"><span>land</span><span>depart</span></div>
       <div class="tl-bar"><i style="flex:10 0 0"><span data-ic="plane"></span></i><i style="flex:11 0 0"><span data-ic="walk"></span></i><i class="spare" style="flex:52 0 0"><b>52 min spare</b></i><i class="door" style="flex:11 0 0"><span data-ic="door"></span></i></div>
     </div>
+
+    <h2>If it doesn't go to plan</h2>
+    <ul class="rec-notes">
+      <li><b>Later that day.</b> The same airline has another flight you could still catch.</li>
+      <li><b>Overnight wait.</b> There's no flight left that day. It's a range: the low end means every later flight had a free seat, the high end means none did. We can't see seats.</li>
+      <li><b>Outside US schedules</b> we don't know every flight, so "later that day, or overnight" is one number.</li>
+      <li><b>Separate tickets.</b> If you miss the next flight, the airline doesn't have to rebook you, so we count that as buying a new ticket.</li>
+    </ul>
 
     <h2>What moves the odds</h2>
     <ul class="how-grid">
@@ -55,7 +63,7 @@
 
     <h2>How far to trust it</h2>
     <ul class="rec-notes">
-      <li>We check our odds against what flights really did. See the <a href="record.html">track record</a>.</li>
+      <li>We check our odds of missing a connection against what flights really did. See the <a href="record.html">track record</a>. The overnight range hasn't been checked that way yet.</li>
       <li>US connections are the strongest. Abroad we mostly know how punctual an airport is, not each flight, so those odds are rougher.</li>
       <li>The time you need is our estimate. Nobody publishes how long people really take.</li>
       <li>Flight times we fill in are estimates too, so check them against your booking.</li>

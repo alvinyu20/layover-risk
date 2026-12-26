@@ -175,6 +175,7 @@ export class Engine {
     const own = [...new Set([carrier, CARRIER_ALIAS[carrier] || carrier])], nums = new Set();
     const s = await this.flightsFor(own.at(-1)), at = s?.fields.indexOf("crs_dep");
     for (const [k, row] of Object.entries(s?.rows || {})) { const [n, a, b] = k.split("|"); if (a === o && b === d && row[at] != null) nums.add(n); }
+    const complete = nums.size > 0;      // it's in the US schedule. Tracked flights alone miss some, so an empty answer proves nothing
     for (const c of own) for (const [n, r] of Object.entries((await this.timesFor(c))?.t || {})) if (r[`${o}-${d}`]) nums.add(n);
     nums.delete(String(not));
     let out = [];
@@ -184,7 +185,7 @@ export class Engine {
     }
     if (out.some((x) => x.seen)) out = out.filter((x) => x.seen);
     out = out.filter((x) => x.dep > after).sort((p, q) => p.dep - q.dep);
-    return out.filter((x, i) => !i || x.dep !== out[i - 1].dep);      // one plane can carry two numbers
+    return Object.assign(out.filter((x, i) => !i || x.dep !== out[i - 1].dep), { complete });      // one plane can carry two numbers
   }
 
   async flightStats(carrier, number, o, d) {
@@ -332,17 +333,6 @@ export class Engine {
     const mixed = (fx, Tlist) => scen.reduce((acc, sc) => acc + sc.w * pAt({ ...fx, ...sc.feats }, Tlist), 0);
 
     const pMiss = mixed(f, Tq);
-    if (quick) return { pMiss, L };      // just the odds, for comparing flights
-    // probability the inbound is cancelled/diverted (miss even with unlimited slack)
-    const pFloor = mixed({ ...f, L: L_MAX, dep_hr_out: (arrL.hr + L_MAX / 60) % 24 }, [T_MIN]);
-    const pNoWx = pAt(withWx(f, null, null), Tq);
-
-    // risk vs. layover length
-    const layoverCurve = [];
-    for (let LL = 30; LL <= 300; LL += 10) {
-      layoverCurve.push([LL, mixed({ ...f, L: LL, dep_hr_out: (arrL.hr + LL / 60) % 24 }, Tq)]);
-    }
-
     // onward cancellation
     const c = {
       hub, dst: outKnown ? O.dest : null, mkt: BTS_CARRIERS.has(O.carrier) ? O.carrier : null, month, dow: depL.dow,
@@ -354,6 +344,17 @@ export class Engine {
     const pCx = useA || this.hasUSStats(hub)
       ? weatherScenarios(wd, null).reduce((a, sc) => a + sc.w * predict(this.C, { ...c, h_cat: sc.feats.h_cat, h_ts: sc.feats.h_ts, h_snow: sc.feats.h_snow, h_fz: sc.feats.h_fz, h_gust: sc.feats.h_gust }), 0)
       : (this.carriers.carriers[O.carrier]?.cx ?? 0.015);
+
+    if (quick) return { pMiss, pCx, L };      // just the odds, for comparing flights
+    // probability the inbound is cancelled/diverted (miss even with unlimited slack)
+    const pFloor = mixed({ ...f, L: L_MAX, dep_hr_out: (arrL.hr + L_MAX / 60) % 24 }, [T_MIN]);
+    const pNoWx = pAt(withWx(f, null, null), Tq);
+
+    // risk vs. layover length
+    const layoverCurve = [];
+    for (let LL = 30; LL <= 300; LL += 10) {
+      layoverCurve.push([LL, mixed({ ...f, L: LL, dep_hr_out: (arrL.hr + LL / 60) % 24 }, Tq)]);
+    }
 
     const srcName = { bts: "US on-time data", aci2025: "ACI Europe 2025, adjusted for the month", cirium2025: "Cirium 2025", est: "regional estimate",
       ukcaa: "UK CAA, measured for this month", euro: "estimated from EUROCONTROL delay data", anac: "ANAC Brazil, measured for this month" };

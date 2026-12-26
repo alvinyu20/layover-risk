@@ -1,17 +1,17 @@
 // The share card: one picture of the trip and its odds, handed to the phone's share sheet or saved as a file.
 import { boundsFor } from "./map.js";
 import { project, arc } from "./geo.js";
-import { C } from "./ui.js";
+import { C, clockTime } from "./ui.js";
+import { range, percent } from "./arrive.js";
 
 const W = 1080, H = 1350, SITE = "alvinyu20.github.io/layover-risk";
 const pct = (p) => (p < 0.01 ? "<1" : p > 0.99 ? ">99" : p < 0.1 ? (p * 100).toFixed(1) : Math.round(p * 100).toString());
-const band = (p) => (p < 0.05 ? "Low risk" : p < 0.12 ? "Moderate risk" : p < 0.25 ? "High risk" : "Very high risk");
 const cond = (w, s) => `${w} ${s}px "Barlow Condensed", "Arial Narrow", sans-serif`;
 const sans = (s, w = 400) => `${w} ${s}px "Atkinson Hyperlegible", system-ui, sans-serif`;
 const dur = (m) => `${m >= 60 ? `${Math.floor(m / 60)} h ` : ""}${Math.round(m % 60)} min`;
 
 export async function drawCard({ results, R }, engine, world) {
-  await Promise.allSettled([document.fonts.load(cond(700, 80), "SEA 5.8%"), document.fonts.load(sans(34), "layover"), document.fonts.load(sans(34, 700), "layover")]);
+  await Promise.allSettled([document.fonts.load(cond(700, 80), "SEA 92%"), document.fonts.load(sans(34), "layover"), document.fonts.load(sans(34, 700), "layover")]);
   const cv = document.createElement("canvas"); cv.width = W; cv.height = H;
   const x = cv.getContext("2d");
   /** Text that shrinks to fit. Returns its width. */
@@ -48,23 +48,23 @@ export async function drawCard({ results, R }, engine, world) {
   // the sign
   const sy = 770, sh = 440; x.fillStyle = C.sign; x.beginPath(); x.roundRect(64, sy, W - 128, sh, 18); x.fill();
   if (results.length === 1) {
-    const { O, r, I } = results[0], city = engine.apt(I.dest)?.city || "";
-    text(`${I.dest} ${city}`, 112, sy + 78, cond, 56, W - 224, { weight: 700 });
-    const w = text(`${pct(r.pMiss)}%`, 104, sy + 300, cond, 260, 540, { weight: 700 });
+    const { O, r, I, own, out } = results[0], city = engine.apt(O.dest)?.city || O.dest;
+    text(O.arr ? `${city}, ${clockTime(O.arr)}` : city, 112, sy + 78, cond, 56, W - 224, { weight: 700 });
+    const w = text(`${pct(out.planned)}%`, 104, sy + 300, cond, 260, 540, { weight: 700 });
     const tx = 104 + w + 44;
-    text(band(r.pMiss), tx, sy + 236, cond, 62, W - 112 - tx, { weight: 700 });
-    text(`of missing ${O.carrier} ${O.number}`, tx, sy + 286, sans, 34, W - 112 - tx);
-    text(`${dur(r.L)} layover, about ${Math.round(r.tMedian)} min needed`, 112, sy + 390, sans, 36, W - 224);
+    text("As planned", tx, sy + 236, cond, 62, W - 112 - tx, { weight: 700 });
+    text(`on ${O.carrier} ${O.number}`, tx, sy + 286, sans, 34, W - 112 - tx);
+    text(`${own ? `You miss it, on a separate ticket: ${percent(r.pMiss)}` : out.overnight ? `Overnight wait: ${range(out.overnight)}` : `Later than planned: ${percent(1 - out.planned)}`}  ·  ${dur(r.L)} in ${I.dest}`, 112, sy + 390, sans, 36, W - 224);
   } else {
     const rows = results.slice(0, 4), rh = (sh - 60) / rows.length;
-    rows.forEach(({ I, r }, i) => {
+    rows.forEach(({ O, r, out }, i) => {
       const y = sy + 30 + rh * (i + 0.5), z = Math.min(150, rh * 0.86);
-      text(I.dest, 112, y + z * 0.34, cond, z * 0.62, 260, { weight: 700 });
+      text(O.dest, 112, y + z * 0.34, cond, z * 0.62, 260, { weight: 700 });
       text(`${dur(r.L)} layover`, 112 + z * 1.35, y + z * 0.3, sans, 34, 400);
-      text(`${pct(r.pMiss)}%`, W - 112, y + z * 0.36, cond, z, 420, { weight: 700, align: "right" });
+      text(`${pct(out.planned)}%`, W - 112, y + z * 0.36, cond, z, 420, { weight: 700, align: "right" });
     });
   }
-  text(`chance of missing ${results.length === 1 ? "the" : "each"} connection${R.some((l) => l.unconfirmed) ? ", using estimated flight times" : ""}`, 64, 1268, sans, 32, W - 128);
+  text(`chance of being on ${results.length === 1 ? "the" : "each"} planned flight${R.some((l) => l.unconfirmed) ? ", using estimated flight times" : ""}`, 64, 1268, sans, 32, W - 128);
   text(`${SITE} · an estimate, not a guarantee`, 64, 1312, sans, 28, W - 128, { color: C.mute });
   return cv;
 }

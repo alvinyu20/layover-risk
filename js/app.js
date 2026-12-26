@@ -3,6 +3,7 @@ import { nav, icon, grade, esc, $, $$, C, reducedMotion, clockTime, CARRIER_NAME
 import { parseBooking } from "./booking.js";
 import { WorldMap, boundsFor } from "./map.js";
 import { shareTrip } from "./share.js";
+import { outcome, percent, range } from "./arrive.js";
 import { encodeTrip, isBlank, tripFromHash, loadDraft, saveDraft, recentTrips, rememberTrip, forgetTrip } from "./trips.js";
 
 nav("check");
@@ -39,7 +40,7 @@ const SEGS = {
   seat: [["", "Not sure"], ["front", "Front"], ["middle", "Middle"], ["back", "Back"]],
   gates: [["unknown", "Not sure"], ["same", "Same area"], ["concourse", "Other concourse"], ["terminal", "Other terminal"], ["landside", "Through security again"]],
   bags: [["none", "Carry-on"], ["through", "Checked"]],
-  tickets: [["one", "One booking"], ["separate", "Separate bookings"]],
+  tickets: [["one", "One ticket"], ["separate", "Separate"]],
 };
 const SEG_ICON = { seat: "seat", gates: "walk", bags: "bag", tickets: "ticket" };
 const YOU = [["precheck", "shield", "PreCheck"], ["globalEntry", "passport", "Global Entry"], ["visitor", "globe", "Visitor to the US"],
@@ -67,7 +68,6 @@ function stopSummary(li) {
   if (segVal(li, "seat")) bits.push(`${icon("seat")}${segLabel(li, "seat")}`);
   if (segVal(li, "gates") !== "unknown") bits.push(`${icon("walk")}${segLabel(li, "gates")}`);
   if (segVal(li, "bags") === "through") bits.push(`${icon("bag")}Checked bags`);
-  if (segVal(li, "tickets") === "separate") bits.push(`${icon("ticket")}Separate bookings`);
   const open = !$(".stop-opts", li).hidden;
   $(".stop-toggle", li).innerHTML = (bits.length ? bits.map((b) => `<span class="sum">${b}</span>`).join("") : "")
     + `<span class="chev">${open ? "Done" : bits.length ? "Adjust" : "Adjust your transfer"}</span>`;
@@ -161,6 +161,7 @@ function addLeg(values = {}, { focus = false } = {}) {
   const tog = $(".stop-toggle", li);
   tog.addEventListener("click", () => { const o = $(".stop-opts", li); o.hidden = !o.hidden; tog.setAttribute("aria-expanded", !o.hidden); stopSummary(li); });
   $(".stop-opts", li).addEventListener("change", () => { stopSummary(li); keep(); });
+  $(".seg[data-name=tickets]", li).addEventListener("change", keep);
   stopSummary(li);
   refresh();
   $(".ticket", li).addEventListener("click", (e) => {
@@ -514,7 +515,7 @@ function drawTripbar({ R }) {
 document.addEventListener("pointerdown", (e) => { const m = $("#share-menu"); if (m && !m.hidden && !e.target.closest("#share-menu, #share")) $("#share").click(); });
 
 const shareText = ({ R, results }) => `${[R[0].origin, ...R.map((x) => x.dest)].join(" → ")}, ${dayName(R[0].date)}: ${results.length === 1
-  ? `${pct(results[0].r.pMiss)}% chance of missing the connection` : `${pct(results.reduce((a, x) => a * (1 - x.r.pMiss), 1))}% chance of making every connection`}`;
+  ? "" : "all flights, "}${pct(results.reduce((a, x) => a * x.out.planned, 1))}% chance of arriving as planned`;
 
 /** Settle a number into place like a departure board. The final value is there for screen readers from the start. */
 function flap(el, text) {
@@ -561,7 +562,9 @@ async function run(e, { tour = false, still = false } = {}) {
         outbound: { carrier: O.carrier, number: O.number, origin: O.origin, dest: O.dest, depUTC: O.depUTC, block: O.block },
         transfer: { seat: I.seat, gates: I.gates, bags: I.bags, tickets: I.tickets, ...who },
       });
-      results.push({ I, O, r, later: await laterFlights(I, O, who, R[i + 2]).catch((ex) => { console.error(ex); return []; }) });
+      const later = await laterFlights(I, O, who, R[i + 2]).catch((ex) => { console.error(ex); return []; });
+      const own = I.tickets === "separate";      // nobody rebooks you, so later flights don't count
+      results.push({ I, O, r, later, next: R[i + 2], own, out: outcome({ miss: r.pMiss, cx: r.pCx, later: own ? [] : later.all, complete: own || !!later.complete }) });
     }
     last = { results, R };
     if (!isExample) rememberTrip(tripOf(R), whoOn(), today());
@@ -625,7 +628,7 @@ async function exampleOdds() {
     inbound: { ...i, depUTC: localToUTC(d, i.dep, at(i.origin)), arrUTC }, outbound: { ...o, depUTC, block: (localToUTC(d, o.arr, at(o.dest)) - depUTC) / 60000 },
     transfer: { seat: "", gates: "unknown", bags: "none", tickets: "one" },
   }, { quick: true });
-  $("#hero-odds").innerHTML = `<small>Example: ${fmtDur(r.L)} layover</small><b>${pct(r.pMiss)}%</b><small>chance of missing the flight</small>`;
+  $("#hero-odds").innerHTML = `<small>Example: ${fmtDur(r.L)} layover</small><b>${pct((1 - r.pMiss) * (1 - r.pCx))}%</b><small>chance of arriving as planned</small>`;
   $("#hero-odds").dataset.ready = "1";
   placeOdds();
 }
@@ -647,7 +650,7 @@ function welcomeDone() {
 function addTips() {
   const el = $("#results .conn");
   const tip = (at, where, text) => at?.insertAdjacentHTML(where, `<p class="guide">${text}</p>`);
-  tip($(".sign", el), "beforebegin", "<b>Your odds</b> of missing the second flight. Lower is better.");
+  tip($(".sign", el), "beforebegin", "<b>Your chance</b> of catching the flight you booked. Higher is better.");
   tip($(".tl h3", el), "afterend", $(".tl-bar .spare", el) ? "<b>Your spare time</b> is the white part." : "<b>Your time to change planes</b>, step by step.");
   tip($(".drivers", el), "beforebegin", "<b>What's behind it.</b> Blue helps you, magenta hurts.");
   $(".conn-side", el).insertAdjacentHTML("beforeend", `<button type="button" class="primary" id="try-yours">Now try yours</button>`);
@@ -662,12 +665,12 @@ function render(results) {
   const root = $("#results");
   root.innerHTML = "";
   if (results.length > 1) {
-    const all = results.reduce((a, x) => a * (1 - x.r.pMiss), 1);
-    root.insertAdjacentHTML("beforeend", `<p class="overall" tabindex="-1">${icon("check")}<b>${pct(all)}%</b> <span>chance you make every connection</span></p>`);
+    const all = results.reduce((a, x) => a * x.out.planned, 1), end = results.at(-1).O;
+    root.insertAdjacentHTML("beforeend", `<p class="overall" tabindex="-1">${icon("check")}<b>${pct(all)}%</b> <span>chance of reaching ${esc(cityOf(end.dest))} as planned, ${arrives(end, results[0].I.date)}</span></p>`);
   }
   const told = new Set();
-  for (const { I, O, r, later } of results) {
-    const el = renderConn(I, O, r, later, !told.size);
+  for (const x of results) {
+    const { I, O } = x, el = renderConn(x, !told.size, results[0].I.date);
     const unc = [I, O].filter((x) => x.unconfirmed && !told.has(x)).map((x) => `${x.carrier} ${x.number}`);
     told.add(I).add(O);
     if (unc.length) $(".sign", el).insertAdjacentHTML("afterend", `<p class="alert">${icon("clock")} ${unc.join(" and ")} times are estimates. Check your booking.</p>`);
@@ -733,11 +736,32 @@ function recordLine(r) {
   if (n < 300) return "";
   const P = (v) => Math.round(v * 100);
   const when = t.months.length > 1 ? "Our record so far" : `Our record for ${new Date(`${t.months[0].month}-01T00:00:00Z`).toLocaleDateString("en-US", { month: "long", timeZone: "UTC" })}`;
-  return `<a class="record-line" href="record.html">${icon("trend")}<span><b>${when}:</b> of all the trips we gave ${P(t.bins[b])}–${P(t.bins[b + 1])}%, ${pct(hit / n)}% were missed. <u>Track record</u></span></a>`;
+  return `<a class="record-line" href="record.html">${icon("trend")}<span><b>${when}:</b> when we gave a ${P(t.bins[b])}–${P(t.bins[b + 1])}% chance of missing it, ${pct(hit / n)}% did. <u>Track record</u></span></a>`;
 }
 
-function renderConn(I, O, r, later, first) {
-  const hub = I.dest, A = engine.apt(hub) || {};
+const cityOf = (code) => { const a = engine.apt(code) || {}; return a.city || a.name || code; };
+/** "9:59 PM", with the weekday when it isn't the day the trip starts. */
+const arrives = (l, day0) => { const d = localDate(l.arrUTC, engine.apt(l.dest).tz); return `${clockTime(l.arr)}${d === day0 ? "" : ` ${new Date(`${d}T00:00:00Z`).toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" })}`}`; };
+
+/** What happens if it doesn't go as planned: one bar to scale, and a line for each part. */
+function ladder({ O, r, later, next, own, out }) {
+  const fl = `${esc(O.carrier)} ${esc(O.number)}`, rows = [];      // [class, share of the bar, words, small print, figure]
+  const f = later.all?.[0], at = f && (f.arr ? `from ${clockTime(f.arr)}` : `leaving ${clockTime(f.dep)}`);
+  if (own) rows.push(["either", (1 - r.pMiss) * r.pCx, `${fl} is cancelled`, "its airline rebooks you", percent((1 - r.pMiss) * r.pCx)], ["night", r.pMiss, "You miss it", "and buy a new ticket", percent(r.pMiss)]);
+  else if (!out.overnight) rows.push(["either", 1 - out.planned, next ? "Later, maybe missing your next flight" : "Later that day, or overnight",
+    f ? `the next we know of ${f.arr ? `lands ${clockTime(f.arr)}` : `leaves ${clockTime(f.dep)}`}` : `we don't know of a later flight${next ? " in time for it" : ""}`, percent(1 - out.planned)]);
+  else {
+    if (f) rows.push(["either", out.later, next ? "A later flight that still makes your next one" : "Later that day", at, out.later < 0.005 ? "<1%" : `up to ${percent(out.later)}`]);
+    rows.push(["night", out.overnight[0], next ? "You miss your next flight too" : "Overnight wait", f ? "" : next && later.late ? "no later flight gets there in time" : "no later flight that day", range(out.overnight)]);
+  }
+  const bar = [["ok", out.planned], ...rows];
+  return `<div class="ladder"><div class="ld-bar" role="img" aria-label="As planned ${percent(out.planned)}. ${rows.map((x) => `${x[2]}, ${x[4]}`).join(". ")}.">${bar.map(([c, v]) => `<i class="${c}" style="flex:${v.toFixed(4)} 0 0"></i>`).join("")}</div>
+    <ul>${rows.map(([c, , w, small, v]) => `<li><i class="${c}"></i><span>${w}${small ? ` <small>${small}</small>` : ""}</span><b>${v}</b></li>`).join("")}</ul></div>`;
+}
+
+function renderConn(x, first, day0) {
+  const { I, O, r, later, own, out } = x;
+  const hub = I.dest;
   const el = document.createElement("article");
   el.className = "conn";
   const L = Math.round(r.L);
@@ -746,21 +770,23 @@ function renderConn(I, O, r, later, first) {
   const w0 = r.weather.hub, bad = w0 && (w0.base[1] || w0.base[2] || w0.base[3] || w0.base[0] >= 2);
   // what a traveller must not miss stays out of "More detail"
   const alerts = [
-    !later.length && later.late && `${icon("clock")} Miss it, and no later ${esc(O.carrier)} flight to ${esc(O.dest)} that day gets you there in time for your next one.`,
-    r.next && !r.next.count && !later.length && !later.late && `${icon("cancel")} That's the last ${esc(O.carrier)} flight to ${esc(O.dest)} that day.`,
-    I.tickets === "separate" && `${icon("ticket")} Separate bookings: the airline doesn't have to rebook you if you miss it.`,
     r.nas?.length && `${icon("tower")} ${r.nas.map(esc).join("; ")}`,
     bad && `${icon(desc(w0.base)[0])} ${desc(w0.base)[1]} forecast at ${esc(hub)} when you land.`,
   ].filter(Boolean);
   el.innerHTML = `
     <div class="conn-main">
-      <div class="sign" role="group" aria-label="Risk of missing ${esc(O.carrier + O.number)} at ${esc(hub)}">
-        <h2 class="apt" tabindex="-1"><a href="airport.html?code=${esc(hub)}">${esc(hub)}</a> <span>${esc(A.city || A.name || "")}</span>${sr(`${esc(pct(r.pMiss))}% chance of missing your next flight`)}</h2>
-        <div class="pct" data-v="${esc(pct(r.pMiss))}">${esc(pct(r.pMiss))}<small>%</small></div>
-        <div class="what"><b>${band(r.pMiss)}</b>${people(r.pMiss)} would miss ${esc(O.carrier)} ${esc(O.number)} to ${esc(O.dest)}</div>
+      <div class="sign" role="group" aria-label="When you'll reach ${esc(O.dest)}">
+        <h2 class="apt" tabindex="-1">${esc(cityOf(O.dest))} <span>${arrives(O, day0)}</span>${sr(`${esc(pct(out.planned))}% chance of being on your planned flight`)}</h2>
+        <div class="pct" data-v="${esc(pct(out.planned))}">${esc(pct(out.planned))}<small>%</small></div>
+        <div class="what"><b>On your planned flight</b>${esc(O.carrier)} ${esc(O.number)}, changing at <a href="airport.html?code=${esc(hub)}">${esc(hub)}</a></div>
+        ${ladder(x)}
         ${hubGrades(hub)}
         <div class="meta"><span>${icon("clock")}${fmtDur(L)} layover</span><span>${icon("layers")}${conf}</span></div>
       </div>
+      ${first && !own && out.overnight && later.all?.length ? `<p class="caption">It's a range because we can't see free seats. It counts only ${esc(O.carrier)}'s own flights to ${esc(O.dest)}, so the airline may find you another way.</p>` : ""}
+      <div class="block why"><h3>What could go wrong</h3><ul>
+        <li>${icon("clock")}<b>${pct(r.pMiss)}%</b><span>You miss the connection<small>${people(r.pMiss)}. ${band(r.pMiss)}.${r.pFloor >= 0.005 ? ` That includes ${pct(r.pFloor)}% for ${esc(I.carrier)} ${esc(I.number)} being cancelled or diverted.` : ""}</small></span></li>
+        <li>${icon("cancel")}<b>${pct(r.pCx)}%</b><span>${esc(O.carrier)} ${esc(O.number)} is cancelled</span></li></ul></div>
       ${recordLine(r)}
       ${alerts.map((a) => `<p class="alert">${a}</p>`).join("")}
       ${laterBlock(O, r, later)}
@@ -772,11 +798,10 @@ function renderConn(I, O, r, later, first) {
       return `<li title="${esc(f.detail || "")}">${icon(FACTOR_ICON(f.label))}<span class="dl">${esc(FACTOR_SHORT(f.label))}</span>
         <span class="dbar"><i class="${f.delta > 0 ? "up" : "down"}" style="width:${w.toFixed(1)}%"></i></span><span class="dv ${f.delta > 0 ? "up" : "down"}">${f.delta > 0 ? "+" : "−"}${Math.abs(f.delta * 100).toFixed(1)}</span></li>`;
     }).join("") : `<li class="none">${icon("check")}Typical on every factor</li>`}</ul>
-        ${first && r.factors.length ? `<p class="caption">Percentage points added to your odds (+) or taken off (−), compared with a typical connection.</p>` : ""}</div>
+        ${first && r.factors.length ? `<p class="caption">Percentage points added to your chance of missing it (+) or taken off (−), compared with a typical connection.</p>` : ""}</div>
     </div>
-    <details class="more-detail"><summary><span>More detail</span><small>cancellations, weather, risk by layover length</small></summary>
+    <details class="more-detail"><summary><span>More detail</span><small>weather, risk by layover length</small></summary>
       <div class="md-grid">
-        <div class="block missbox"><h3>Cancellations</h3><div class="miss"></div></div>
         <div class="block wx"><h3>${esc(hub)} weather</h3></div>
         <div class="block curve"><h3>Risk by layover length</h3><div class="chart"></div></div>
       </div></details>`;
@@ -784,9 +809,6 @@ function renderConn(I, O, r, later, first) {
   el._draw = () => { if (det.open) { drawCurve($(".curve .chart", el), r); } };
   det.addEventListener("toggle", el._draw);
 
-  const miss = $(".miss", el);
-  miss.innerHTML = [[I, r.pFloor, "cancelled or diverted"], [O, r.pCx, "cancelled"]].map(([x, p, what]) =>
-    `<p class="cx">${icon("cancel")} <b>${pct(p)}%</b> ${esc(x.carrier)} ${esc(x.number)} ${what}</p>`).join("");
   for (const b of $$(".later button[data-n]", el)) b.addEventListener("click", () => swapFlight(I, O, later.find((x) => x.number === b.dataset.n)));
   $(".swap-back", el)?.addEventListener("click", () => swapBack(I, O));
 
@@ -810,6 +832,7 @@ const gatesFor = (g) => (g === "same" || g === "concourse" ? "unknown" : g);
 async function laterFlights(I, O, who, after) {
   const tz = engine.apt(O.origin).tz, tzD = engine.apt(O.dest).tz;
   const all = await engine.laterOnDay(O.carrier, O.origin, O.dest, O.date, +O.dep.replace(":", ""), O.number), out = [];
+  out.all = []; out.complete = all.complete;      // out: the few that are listed
   for (const f of all) {
     const dep = hhmmToStr(f.dep), depUTC = localToUTC(O.date, dep, tz), L = (depUTC - I.arrUTC) / 60000;
     if (L <= 0 || L > 1440) continue;
@@ -817,13 +840,14 @@ async function laterFlights(I, O, who, after) {
     let arrUTC = arr ? localToUTC(O.date, arr, tzD) : new Date(+depUTC + (engine.estBlock(O.origin, O.dest) || O.block) * 60000);
     while (arrUTC <= depUTC) arrUTC = new Date(+arrUTC + 864e5);
     if (after && arrUTC >= after.depUTC) { out.late = (out.late || 0) + 1; continue; }      // no use to this trip
-    if (out.length === SHOW_LATER) { out.more = (out.more || 0) + 1; continue; }
     const r = await engine.score({
       inbound: { carrier: I.carrier, number: I.number, origin: I.origin, dest: I.dest, depUTC: I.depUTC, arrUTC: I.arrUTC, block: I.block },
       outbound: { carrier: O.carrier, number: f.number, origin: O.origin, dest: O.dest, depUTC, block: (arrUTC - depUTC) / 60000 },
       transfer: { seat: I.seat, gates: gatesFor(I.gates), bags: I.bags, tickets: I.tickets, ...who },
     }, { quick: true });
-    out.push({ number: f.number, dep, arr, L, p: r.pMiss });
+    const x = { number: f.number, dep, arr, L, p: r.pMiss, cx: r.pCx };
+    out.all.push(x);
+    if (out.length < SHOW_LATER) out.push(x); else out.more = (out.more || 0) + 1;
   }
   return out;
 }
