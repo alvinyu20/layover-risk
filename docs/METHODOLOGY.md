@@ -271,6 +271,28 @@ out of departures operated.
   such on the site. 125 hubs have hand-written transfer rules; any other airport gets typical
   times and its region's punctuality.
 
+### Asian hubs checked against published rules (26 December 2026)
+
+Taipei, Singapore, Narita, Haneda, Hong Kong, Incheon, Beijing (Capital and Daxing) and Manila were compared with what airports and
+airlines publish. The pages used are listed per hub in `pipeline/intl_data.json` (`rules`). A published minimum connection time should
+sit inside or near our 10–90% range of transfer times; where it was clearly outside, or a published step was missing, the rule changed.
+
+| Hub | Change | Published minimum | Our 10–90% range, before → after |
+| --- | --- | --- | --- |
+| Singapore | Security at the gate is now counted | 60 min (JAL) | 30–58 → 45–77 |
+| Incheon, to/from Busan or Daegu | No border check or bag pick-up at Incheon on these transit-only flights (the airport names Daegu; Busan is inferred) | 70 min (Asiana) | 78–122 → 38–71 to domestic, with bags |
+| Narita, domestic to international | Passport control on departure added | 60 min (JAL, Terminal 2) | 42–72 → 58–93 |
+| Haneda, domestic to international | Passport control on departure added | none found | 42–69 → 57–90 |
+| Beijing Capital, domestic to international | Passport control on departure added | 120 min (Travel China Guide) | 42–72 → 59–95, still short of the published figure |
+| Beijing Daxing, domestic to international | Passport control on departure added | 60 min (Travel China Guide) | 42–66 → 59–87 |
+| Manila on Philippine Airlines, domestic to international | Passport control and the change from Terminal 2 to 1 added | 120 min (Philippine Airlines) | 42–72 → 96–133 |
+| Manila on Philippine Airlines, international to domestic | Change from Terminal 1 to 2 added | 120 min (Philippine Airlines) | 87–138 → 122–167 with bags |
+
+Unchanged: Taipei (60 min) and Hong Kong (60), and international-to-international connections at Incheon, Narita, Haneda, Beijing and Manila.
+Departure passport queues use 0.7 × the arrival queue, as for Schengen exits; no source gives minutes for them. Manila's shuttle time
+(15–60 min) is our estimate, set against Philippine Airlines' totals. The two Beijing rows rest on a travel guide, not the airport or an airline, and sources
+disagree on whether passengers between two international flights there meet a border check, so that part was left alone.
+
 ## Later flights
 
 The result lists the same airline's later flights that day, each with its own odds of being missed. They come from flights tracked last week on that weekday, or
@@ -387,8 +409,8 @@ airline's number.
   Foreign airports use airport-level punctuality: measured monthly for 24 UK and 42 Brazilian airports,
   published levels for about 30 more, EUROCONTROL-based estimates for 56 European airports, regional
   estimates elsewhere. The confidence label says so.
-- **Transfer rules for 57 of the 125 hubs** (added 18 December 2026) were written from general knowledge
-  and haven't been checked against airport or airline sources yet.
+- **Transfer rules** have been checked against published ones for nine hubs only (TPE, SIN, NRT, HND, HKG, ICN, PEK, PKX, MNL; `rules` in
+  `intl_data.json`). The other 116 have no source recorded, and 57 of them (added 18 December 2026) were written from general knowledge.
 - **Flight-number lookup** fills in estimates, less reliable the further ahead the trip is; see "Looking up
   a flight number".
 - **Different-airport connections** (e.g., LGA to JFK) aren't supported.

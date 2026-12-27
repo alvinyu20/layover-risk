@@ -71,5 +71,18 @@ check("Global Entry and no bags cut the international risk", ge.pMiss < intl.pMi
 const fra = await score({ c1: "LH", o: "SEA", hub: "FRA", c2: "LH", d: "MUC", L: 90, block: 600 });
 check("SEA-FRA-MUC 90 min uses the portable model and is plausible", fra.model === "B" && fra.pMiss > 0.01 && fra.pMiss < 0.5, `${f(fra.pMiss)} (${fra.confidence})`);
 
+// 8. Asian hubs whose rules were checked against published ones (rules.checked in intl_data.json)
+const labels = (r) => r.transferSteps.map((x) => x.label).join("; ");
+const pr = await score({ c1: "PR", o: "CEB", hub: "MNL", c2: "PR", d: "LAX", L: 150, block: 80 });
+check("MNL domestic to international on PAL changes terminals and leaves the Philippines", /Change terminals/.test(labels(pr)) && /leaving PH/.test(labels(pr)) && pr.tMedian > 100, `needs ~${Math.round(pr.tMedian)} min (PAL's minimum: 120)`);
+const cebu = await score({ c1: "5J", o: "CEB", hub: "MNL", c2: "5J", d: "NRT", L: 150, block: 80 });
+check("other airlines at MNL aren't assumed to change terminals", !/Change terminals:/.test(labels(cebu)), `needs ~${Math.round(cebu.tMedian)} min`);
+const pus = await score({ c1: "KE", o: "SEA", hub: "ICN", c2: "KE", d: "PUS", L: 90, block: 700, transfer: { bags: "through" } });
+check("ICN to a transit-only Busan flight has no border check or bag pick-up", !/Passport|bags/.test(labels(pus)), `needs ~${Math.round(pus.tMedian)} min (Asiana's minimum: 70)`);
+const nrt = await score({ c1: "NH", o: "CTS", hub: "NRT", c2: "NH", d: "SEA", L: 90, block: 100 });
+check("Japan domestic to international goes through passport control", /leaving JP/.test(labels(nrt)), `needs ~${Math.round(nrt.tMedian)} min`);
+const sin = await score({ c1: "SQ", o: "NRT", hub: "SIN", c2: "SQ", d: "DPS", L: 75, block: 420 });
+check("SIN counts security at the gate", /security/i.test(labels(sin)), `needs ~${Math.round(sin.tMedian)} min (published minimum: 60)`);
+
 console.log(failed ? `${failed} check(s) failed` : "all behaviour checks passed");
 process.exit(failed ? 1 : 0);

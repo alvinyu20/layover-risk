@@ -188,7 +188,7 @@ BTS refuses connections from cloud servers, so downloads run on Alvin's computer
   known), or a new ticket when `tickets` is "separate". The miss score and cancellation odds sit under "What could go wrong". The model, the track record and the odds on later
   flights still speak of missing. "Booked on: one ticket / separate tickets" is always visible between two flights. The overnight range is untested against real outcomes, and only given when `laterOnDay().complete`
   (US schedule): tracked flights miss too many abroad (LH FRA-MUC: 2 of about 17) to say that no flight is left.
-  Also suggested, not picked yet: comparing options with a price box, source-checking the hub rules.
+  Also suggested, not picked yet: comparing options with a price box.
 - No API keys and nothing paid. Alvin ruled out paid lookups on 2026-12-21 (from chats).
 
 - UI refresh (2026-12-22, ideas picked by Alvin): tickets, folding form, timeline, full-width maps, reveal, page transitions, share card,
@@ -208,7 +208,9 @@ BTS refuses connections from cloud servers, so downloads run on Alvin's computer
   foreign airlines, have no planned time; the file for a month appears about the 28th of the next.
 - Australia BITRE isn't ingested: `www.bitre.gov.au` is allowed, but connections from the session fail or
   time out (2026-12-21). It would need a download from Alvin's Mac.
-- 57 of the 125 hubs (added 2026-12-18) have transfer rules written from general knowledge, not source-checked.
+- Transfer rules are source-checked for 9 of 125 hubs: TPE SIN NRT HND HKG ICN PEK PKX MNL (2026-12-26; `rules` = date and pages, `weak` = no official page). They're the hubs
+  Alvin uses most (from chats). Of the rest, 57 (added 2026-12-18) came from general knowledge and the others have no source recorded.
+  Per-hub fields for domestic/international connections: `exit`, `transit`, `split` (explained in `_about`). Beijing domestic to international still looks too quick (METHODOLOGY).
 - Phone layout is checked in Safari on the iPhone simulator, not on a physical iPhone.
 - Outside the US the Airports page has no cancellation, taxi or weather lists; Asia, Middle East & Africa and Oceania have no
   on-time lists either. Weather could be added: IEM has foreign METARs, but the host is blocked in cloud sessions.
@@ -224,7 +226,7 @@ BTS refuses connections from cloud servers, so downloads run on Alvin's computer
 0. Watch the track record: October 2026 came out too gloomy (said 9.7%, happened 7.1%). If November and December (graded about Jan 20 and
    Feb 20, 2027) agree, look at how strongly the model leans on the last three months. Don't retune on one month.
 1. Alvin to check the flight form on his iPhone; fix what he reports.
-2. Find published connection times for the ungraded hubs (NRT, IST, ZRH, BKK first); source-check the transfer rules of the 57 newer hubs, those he is likeliest to use first.
+2. Find published connection times for the ungraded hubs (NRT, IST, ZRH, BKK first); an official source for Beijing's transfer rules.
 3. Australia BITRE, only if the files can be downloaded on his Mac (monthly route averages; can't test the model).
 4. A second country with flight-level data would show whether model B's low-risk overstatement is general;
    recalibrate only then.

@@ -313,7 +313,7 @@ export class Engine {
     // transfer time distribution
     const tt = transferTime({
       hub, hubCountry: this.country(hub) === "PR" ? "US" : this.country(hub), originCountry: this.country(I.origin),
-      originCode: I.origin, destCountry: this.country(O.dest), hubIntl: this.intl.airports[hub],
+      originCode: I.origin, destCode: O.dest, inCarrier: I.carrier, outCarrier: O.carrier, destCountry: this.country(O.dest), hubIntl: this.intl.airports[hub],
       inboundLong: blockIn >= 300, schengen: this.schengen, entryCountries: this.entryCountries,
       cbp: this.intl.us_cbp, preclOrigins: this.preclOrigins,
     }, conn.transfer || {});
