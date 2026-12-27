@@ -41,7 +41,7 @@ export function mulberry32(seed) {
 
 /**
  * ctx: { hub, hubCountry, originCountry, destCountry, hubIntl (intl_data airport entry or undefined),
- *        inboundLong (bool), outboundIntl (bool), schengen:Set, entryCountries:Set, cbp, preclOrigins:Set }
+ *        originCode, destCode, inCarrier, outCarrier, inboundLong (bool), outboundIntl (bool), schengen:Set, entryCountries:Set, cbp, preclOrigins:Set }
  * opt: { seat, gates, bags ('none'|'through'|'separate'), tickets ('one'|'separate'), precheck, globalEntry,
  *        visitor, mobility, kids }
  * Returns { samples:Float64Array (sorted), steps:[{label, range:[lo,typ,hi]}] }
@@ -57,6 +57,11 @@ export function transferTime(ctx, opt, n = 4000, seed = 12345) {
   const outboundIntl = ctx.destCountry && ctx.destCountry !== ctx.hubCountry &&
     !(S.has(ctx.destCountry) && S.has(ctx.hubCountry));
   const hi = ctx.hubIntl || {};
+  // connections between a domestic and an international flight (hub rules `transit`, `split` and `exit` in intl_data.json)
+  const domIn = !isUS && ctx.originCountry === ctx.hubCountry && outboundIntl;
+  const domOut = !isUS && ctx.destCountry === ctx.hubCountry && inboundIntl;
+  const airside = !!hi.transit?.includes(domIn ? ctx.originCode : domOut ? ctx.destCode : null);   // border checks happen at the other airport
+  const split = hi.split?.[domIn ? ctx.inCarrier : domOut ? ctx.outCarrier : null];       // minutes: its domestic flights use another terminal
 
   // 1. getting off the plane
   let seatR = SEAT[opt.seat];
@@ -90,7 +95,7 @@ export function transferTime(ctx, opt, n = 4000, seed = 12345) {
     const fromS = S.has(ctx.originCountry || "");
     const toS = S.has(ctx.destCountry || "");
     const domesticOut = ctx.destCountry === ctx.hubCountry;
-    const entryNeeded = inboundIntl && domesticOut && (ctx.entryCountries.has(ctx.hubCountry) || hubS);
+    const entryNeeded = inboundIntl && domesticOut && (ctx.entryCountries.has(ctx.hubCountry) || hubS) && !airside;
     const pp = hi.pp || [5, 15, 40];
     if (entryNeeded) {
       const q = opt.visitor ? pp.map((x) => x * 1.4) : pp;
@@ -101,6 +106,10 @@ export function transferTime(ctx, opt, n = 4000, seed = 12345) {
     } else if (hubS && (fromS !== toS)) {
       const q = (toS ? pp : pp.map((x) => x * 0.7));
       procs.push((r) => tri(r, q)); add(toS ? "Schengen entry passport check" : "Schengen exit passport check", q.map(Math.round));
+    }
+    if (hi.exit && domIn && !airside) {
+      const q = pp.map((x) => x * 0.7);
+      procs.push((r) => tri(r, q)); add("Passport control (leaving " + ctx.hubCountry + ")", q.map(Math.round));
     }
     const needSec = hi.xsec === "all" || (hi.xsec === "intl" && (inboundIntl || (hubS && !fromS))) || entryNeeded;
     if (needSec && hi.xsec !== "none") {
@@ -113,11 +122,13 @@ export function transferTime(ctx, opt, n = 4000, seed = 12345) {
 
   // 3. walking between gates
   const walkR = isUS ? (US_WALK[ctx.hub] || [5, 10, 18]) : (hi.walk || [6, 12, 22]);
-  const termR = isUS ? [5, 8, 15] : (hi.term || [10, 20, 35]);
+
   const secR = opt.precheck ? TSA_PRE : TSA;
   const kids = opt.kids ? 1.25 : 1;
+  const gates = split && (!opt.gates || opt.gates === "unknown") ? "split" : opt.gates;
+  const termR = isUS ? [5, 8, 15] : gates === "split" ? split : (hi.term || [10, 20, 35]);
   const walk = (r) => {
-    let g = opt.gates;
+    let g = gates;
     if (!g || g === "unknown") {
       const u = r();
       const ls = isUS ? (LANDSIDE_SHARE[ctx.hub] ?? 0.02) : (hi.term ? 0.08 : 0);
@@ -125,14 +136,14 @@ export function transferTime(ctx, opt, n = 4000, seed = 12345) {
     }
     if (g === "same") return tri(r, [2, 5, 9]) * kids;
     if (g === "concourse") return tri(r, walkR) * kids;
-    if (g === "terminal") return (tri(r, walkR) + tri(r, termR)) * kids;
+    if (g === "terminal" || g === "split") return (tri(r, walkR) + tri(r, termR)) * kids;
     return (tri(r, walkR) + tri(r, termR)) * kids + tri(r, secR) + tri(r, [3, 6, 12]);
   };
   const gl = { same: "Walk to a nearby gate", concourse: "Walk to another concourse",
-               terminal: "Change terminals airside", landside: "Change terminals and re-clear security" };
-  add(gl[opt.gates] || "Walk to the connecting gate (gate not known yet)",
-      opt.gates === "same" ? [2, 5, 9] : opt.gates === "terminal" ? [walkR[0] + termR[0], walkR[1] + termR[1], walkR[2] + termR[2]]
-        : opt.gates === "landside" ? [walkR[0] + termR[0] + secR[0] + 3, walkR[1] + termR[1] + secR[1] + 6, walkR[2] + termR[2] + secR[2] + 12]
+               terminal: "Change terminals airside", split: "Change terminals: this airline's domestic flights use another one", landside: "Change terminals and re-clear security" };
+  add(gl[gates] || "Walk to the connecting gate (gate not known yet)",
+      gates === "same" ? [2, 5, 9] : gates === "terminal" || gates === "split" ? [walkR[0] + termR[0], walkR[1] + termR[1], walkR[2] + termR[2]]
+        : gates === "landside" ? [walkR[0] + termR[0] + secR[0] + 3, walkR[1] + termR[1] + secR[1] + 6, walkR[2] + termR[2] + secR[2] + 12]
           : [2, Math.round((5 + walkR[1]) / 2), walkR[2]]);
 
   // 4. extras

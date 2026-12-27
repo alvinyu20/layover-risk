@@ -319,13 +319,20 @@ function focusIfIdle(el, li) {
   if (!a || a === document.body || li.contains(a)) el.focus();
 }
 
+/** The week the flight times come from, e.g. "Dec 15–21": they aren't always last week's. */
+function trackedWeek(last) {
+  const end = new Date(`${last}T00:00:00Z`), start = new Date(end - 6 * 864e5), o = { month: "short", day: "numeric", timeZone: "UTC" };
+  const same = start.getUTCMonth() === end.getUTCMonth();
+  return `${start.toLocaleDateString("en-US", o)}${same ? `–${end.getUTCDate()}` : ` – ${end.toLocaleDateString("en-US", o)}`}`;
+}
+
 function showFound(li, c, how, res) {
   const times = li.dataset.times;
   const sched = monthName(res.schedMonth);
   let msg;
   if (times === "paste" || times === "user") msg = `${icon("check")}<span>Using your times.</span>`;
   else if (c.dep == null && c.arr != null) {
-    setStatus(li, `${icon("clock")}<span>Arrival from last week's flights. Add the departure time from your booking.</span>`, "ask");
+    setStatus(li, `${icon("clock")}<span>Arrival from flights tracked ${trackedWeek(res.seenDate)}. Add the departure time from your booking.</span>`, "ask");
     focusIfIdle($("[name=dep]", li), li);
     return;
   } else if (c.dep == null) {
@@ -334,13 +341,13 @@ function showFound(li, c, how, res) {
     if (!val(li, "dep")) focusIfIdle($("[name=dep]", li), li);
     return;
   } else if (c.arr == null) {
-    setStatus(li, `${icon("clock")}<span>Departure from last week's flights. Add the arrival time from your booking.</span>`, "ask");
+    setStatus(li, `${icon("clock")}<span>Departure from flights tracked ${trackedWeek(res.seenDate)}. Add the arrival time from your booking.</span>`, "ask");
     focusIfIdle($("[name=arr]", li), li);
     return;
   } else if (c.timesFrom === "seen") {
     // estimated from real takeoffs and landings, so never presented as the schedule
     const date = val(li, "date"), far = date && (Date.parse(date) - Date.parse(res.seenDate)) / 864e5 > 35;
-    msg = `${icon("clock")}<span>${c.guess ? "Probably the right flight. " : ""}Estimated from last week's flights${far ? ", and schedules can change before your trip" : ": about 3 in 4 are within 15 min"}. Check your booking.</span><button type="button" class="pick ok">They match</button>`;
+    msg = `${icon("clock")}<span>${c.guess ? "Probably the right flight. " : ""}Estimated from flights tracked ${trackedWeek(res.seenDate)}${far ? ", and schedules can change before your trip" : ": about 3 in 4 are within 15 min"}. Check your booking.</span><button type="button" class="pick ok">They match</button>`;
   } else if (res.stale || how !== "match") {
     msg = `${icon("clock")}<span>Times from the ${sched} schedule. Airlines change them, so check your booking.</span><button type="button" class="pick ok">They match</button>`;
   } else msg = `${icon("check")}<span>Matches the ${sched} schedule.</span>`;
